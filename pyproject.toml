@@ -1,0 +1,38 @@
+[project]
+name = "mywispr"
+version = "0.1.0"
+description = "Stanford CS329H Final Project: Personalized ASR models"
+readme = "README.md"
+authors = [
+    { name = "Vineet-V", email = "vineetv314@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14.2",
+]
+
+[project.scripts]
+mywispr = "mywispr:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.14",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.3",
+    "taskipy>=1.14.1",
+]
+
+[tool.taskipy.tasks]
+lint = "ruff check ."
+fmt = "ruff format ."
+test = "pytest ."
+check = "task lint && mypy src"
+clean = "rm -rf build dist src/*.egg-info .pytest_cache .ruff_cache .mypy_cache"
+licenses = "uvx --from pip-licenses pip-licenses --python=.venv/bin/python --from=mixed --format=plain-vertical --with-license-file --with-notice-file --no-license-path --output-file THIRD_PARTY_LICENSES"
+build = "uv build"
+rebuild = "task clean && task build"
