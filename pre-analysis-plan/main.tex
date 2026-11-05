@@ -1,0 +1,117 @@
+\documentclass{article}
+\usepackage[preprint]{neurips_2025}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage{enumitem}
+
+\title{MyWispr: Personalizing OpenAI Whisper from Dictation Corrections}
+\author{Vineet Vinod \\
+Stanford University \\
+\texttt{vvineet@stanford.edu}}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Automatic Speech Recognition (ASR) models like OpenAI Whisper and NVIDIA Parakeet often misrecognize names, slang, and vocabulary specific to a user. We propose solving this by personalizing the models using low-rank adaptation (LoRA) modules \citep{hu2022lora} trained on audio and corrected transcripts from everyday dictation. Our primary experiment crosses three LoRA placements (attention, multilayer perceptron, and both) with two training methods (supervised fine-tuning and group relative policy optimization) for OpenAI Whisper Base. We will also test whether periodic updates with newly collected corrections improve held-out performance compared to a one time personalization fine-tune. We will evaluate performance on corpus-level word error rate (WER), normalized character-level Levenshtein distance, and improvement in each metric per megabyte of adapter weights. We consider inference latency and memory use of the finetuned models as well to determine viability for local deployment.
+\end{abstract}
+
+\section{Overview and Motivation}
+Dictation can save time over typing, but fixing incorrect transcriptions cancels that benefit. A general-purpose ASR model may replace a familiar name with an unrelated phrase, miss slang, or omit technical terms altogether. OpenAI Whisper Base is a strong pretrained ASR model \citep{radford2023whisper}, yet its training distribution need not match a user's speech and vocabulary. The practical objective is to reduce the edits required to transcribe the user's speech.
+
+Our main research question is: \emph{Can LoRA adapters improve user-specific Whisper Base transcription, and which placement and learning objective give the largest improvement per megabyte of adapter parameters?} Specifically, we compare attention-only, MLP-only, and combined attention-and-MLP LoRA, each trained with supervised fine-tuning (SFT) or group relative policy optimization (GRPO). A secondary question we ask is whether periodically training an existing adapter with new corrections improves performance over the original checkpoint trained on the same cumulative data, which can inform continual training decisions for better performance. We expect personalization to help with recurring, user-specific vocabulary.
+
+The course's \emph{Lecture 9: Personalization} motivates learning from individual preferences rather than relying only on population-level data. \emph{Lecture 11: Introduction to Action, AssistanceZero} provides an assistance-game modeling approach. The human has an intended transcript in mind and acts by speaking; the robot acts by producing a transcription. The user's correction reveals the desired output, and the reward could be the negative number of edits needed to recover it, $r=-d_{\mathrm{char}}$.
+
+\section{Literature Review}
+\paragraph{Personalizing ASR with Real Corrections.}
+\citet{huber2026dysarthric} adapt a foundation ASR model to an individual speaker with dysarthria, including user corrections gathered during deployment. Their results demonstrate the value of speaker-specific data, but their setting includes substantially more recorded speech and focuses on atypical speech. Their work is the closest precedent for our data collection process. We deviate from the paper by testing lightweight customization for ordinary laptop dictation and compare several training objectives and adapter placements at fixed data budgets.
+
+\paragraph{Efficient adaptation of Whisper.}
+\citet{liu2024exploration} compare full and parameter-efficient Whisper adaptation methods (including LoRA) for low-resource languages (languages with scarce audio training data). Fine-tuning from user data has a similar scarcity problem which makes this paper relevant. Their findings motivate adapter-based updates, but do not identify the best LoRA location for one user's recurring vocabulary or compare SFT to sequence-level reinforcement learning.
+
+\paragraph{Recognizing unusual vocabulary.}
+\citet{li2024cbwhisper} introduce CB-Whisper, which uses keyword spotting and contextual biasing to improve recognition of user-provided entities. That approach supplies explicit vocabulary hints to improve transcription accuracy. Our alternative is to learn recurring terms from ordinary speech and corrected transcripts, without asking users to maintain a dictionary.
+
+\paragraph{Sequence-level optimization.}
+\citet{shivakumar2025grpo} investigate GRPO for speech recognition using rule-based feedback. This motivates our SFT-versus-GRPO comparison. The question is whether GRPO's additional optimization complexity helps when the reward comes from edit distance and training data is scarce. Together, these papers support our six-condition comparison and periodic personalization test, but do not provide an answer for a single-user, resource-constrained dictation setting.
+
+\section{Proposed Methods and Analysis}
+\subsection{Collection, Hardware, and Splits}
+From \textbf{November 6 to November 30, 2026}, a desktop hotkey will record speech, run Whisper Base, show the transcript, and allow edits. Each usable sample will contain the audio, unedited baseline output, user-confirmed transcript, date, duration, and correction metadata. Audio and corrected text are necessary for model training. We aim for at least 500 usable transcriptions per week and approximately 2,000 in total, with 1,000 as the minimum and 10,000 as a stretch goal. We will report audio hours as well as utterance counts. 
+
+We will reserve an early, fixed test set and a separate validation set before model selection. Later weekly examples will be added only to training. All main comparisons will use the same held-out clips, transcription normalization, decoding settings, and Whisper Base weights.
+
+Training will run on an \textbf{M3 Ultra Mac Studio} using optimized \textbf{MLX} training code, with the pretrained Whisper Base weights frozen while LoRA parameters are updated. We will log the MLX implementation and versions, random seeds, adapter rank, training steps, trainable parameter counts, runtime, and peak unified-memory use. Any required GRPO sampling and policy-gradient support will be implemented within the same MLX-based setup.
+
+\subsection{Six Experimental Conditions and Periodic Updates}
+We will run a $3\times2$ comparison: three LoRA target sets crossed with two learning objectives. The initial LoRA rank and total training-data budget will be matched across methods and parameter counts can differ and will be measured.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{LoRA placement} & \textbf{SFT} & \textbf{GRPO} \\
+\midrule
+Attention projections only & A-SFT & A-GRPO \\
+MLP projections only & M-SFT & M-GRPO \\
+Attention + MLP projections & AM-SFT & AM-GRPO \\
+\bottomrule
+\end{tabular}
+\caption{The six planned personalized Whisper Base training conditions. The baseline is an unchanged Whisper Base checkpoint.}
+\end{table}
+
+SFT will minimize the teacher-forced transcription loss against the corrected target. GRPO will sample candidate transcriptions for each recording, score them against the confirmed text, and update the LoRA policy using group-relative rewards. We will use validation data to determine training checkpoints and hyperparameters.
+
+At weekly checkpoints, we will compare an adapter \emph{continued} from the previous week's weights with an adapter \emph{retrained} from the original Whisper Base checkpoint using the same cumulative training examples. Each comparison will use the same LoRA placement, objective, data, and approximate training budget, so that initialization and update history are the main differences.
+
+\subsection{Measures and Statistical Analysis}
+We will use two primary metrics on the fixed held-out test set. First, \textbf{corpus-level word error rate (WER)} measures word-level transcription accuracy:
+\begin{equation}
+\mathrm{WER}_{\mathrm{corpus}}=\frac{\sum_i(S_i+D_i+I_i)}{\sum_i N_i},
+\end{equation}
+where $S_i$, $D_i$, and $I_i$ are the word substitutions, deletions, and insertions for utterance $i$, and $N_i$ is its number of reference words. Counts are pooled across utterances.
+
+Second, \textbf{normalized character-level Levenshtein distance (NCLD)} measures the minimum character edits per reference character:
+\begin{equation}
+\mathrm{NCLD}_{\mathrm{corpus}}=\frac{\sum_i \operatorname{Lev}_{\mathrm{char}}(\hat y_i,y_i)}{\sum_i |y_i|_{\mathrm{char}}},
+\end{equation}
+where $\hat y_i$ is the predicted transcript, $y_i$ is the user-confirmed reference, and $|y_i|_{\mathrm{char}}$ counts characters in the reference. We will present NCLD as \emph{character edits per 100 reference characters} by multiplying the ratio by 100. Character Levenshtein counts insertions, deletions, and substitutions, and therefore distinguishes small spelling errors from large word replacements. It is a proxy for user correction effort. Capitalization and punctuation will be used in the character metric.
+
+We will also measure the \textbf{improvement in each metric per megabyte of adapter weights}. Let $M$ denote the stored LoRA adapter weights' size in MB. For either error metric $m\in\{\mathrm{WER}_{\mathrm{corpus}},\mathrm{NCLD}_{\mathrm{corpus}}\}$, define
+\begin{equation}
+E_m=\frac{m_{\mathrm{base}}-m_{\mathrm{adapted}}}{M_{\mathrm{adapter}}}.
+\label{eq:efficiency}
+\end{equation}
+Thus $E_{\mathrm{WER}}$ is absolute WER reduction per MB and $E_{\mathrm{NCLD}}$ is absolute normalized character-edit reduction per MB. To make the units intuitive, we will multiply each by 100 and report \emph{percentage-point reduction per MB}. Larger positive values indicate better storage efficiency; negative values indicate a regression. 
+
+Secondary measures include recognition accuracy on recurring names and domain terms, inference latency, real-time factor, peak inference memory, and training time. These measurements will guide deployment decisions of this system, since each user will need personalized training and inference could contain an overhead.
+
+\section{Timeline, Responsibilities, and Risks}
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{0.20\linewidth}p{0.73\linewidth}}
+\toprule
+\textbf{Dates} & \textbf{Milestones} \\
+\midrule
+Nov 5 & Finalize recording interface, evaluation protocol, and frozen model baseline. \\
+Nov 6--12 & Begin collection; curate fixed validation/test splits; establish baseline accuracy and runtime; run initial SFT and GRPO pilots. \\
+Nov 13--19 & Continue collection (target: 500+ usable examples/week); run the six placement/objective conditions on available data; inspect early learning curves. \\
+Nov 20--26 & Continue collection; repeat comparisons with more data; compare continued fine-tuning against restart-from-base at a common checkpoint. \\
+Nov 27--30 & Complete collection and final periodic update; verify held-out data and rerun selected conditions. \\
+Dec 1--3 & Finish evaluations, resource measurements, analysis, and final report. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This project will be completed individually. The main risks are insufficient data, incorrect audio/transcript alignment, and overfitting. To address them, we will target at least 500 usable examples per week and add Friday collection sessions if needed. We will also inspect and filter data pairs and keep the evaluation set frozen. We don't expect the project to exceed our compute budget, but if it does, we'll discover it early on during our initial training and request additional compute.
+
+\clearpage
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}
