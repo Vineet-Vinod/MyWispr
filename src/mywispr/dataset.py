@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -11,6 +12,14 @@ class Batch(BaseModel):
     golden_transcript_path: Path
     audio_dir: Path
     model_transcript_path: Path
+
+    @classmethod
+    def from_directory(cls, directory: Path) -> Self:
+        return cls(
+            golden_transcript_path=directory / "golden.md",
+            audio_dir=directory / "audio",
+            model_transcript_path=directory / "model.md",
+        )
 
     @field_validator("golden_transcript_path", "audio_dir", "model_transcript_path")
     @classmethod
@@ -28,6 +37,15 @@ def transcript_lines(path: Path) -> list[str]:
         if not line.strip():
             raise ValueError(f"Blank transcript line {number} in {path}")
     return [line.strip() for line in lines]
+
+
+def write_text_atomically(path: Path, text: str) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def numbered_audio(directory: Path, count: int) -> list[Path]:

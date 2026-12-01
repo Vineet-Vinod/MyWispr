@@ -7,21 +7,30 @@ A Whisper Small personalization study for macOS and Linux. Redwood runs CPU infe
 Write one 20–30 second passage per line in a UTF-8 Markdown file, with no blank lines. Use separate files for training and held-out audio.
 
 ```sh
-uv run mywispr-collect data/scripts/training.md
-uv run mywispr-collect data/scripts/holdout.md
+uv run mywispr-collect transcripts/training-01.md
 ```
 
-Press Enter to start and again after reading each line. The next take starts at the same boundary. Type `r` and press Enter to retry the current line. Rerun the command with the same Markdown file to resume. Once all clips are recorded, Redwood transcribes the batch.
+Press Enter to start and again after reading each line. The next take starts at the same boundary. Type `r` and press Enter to retry the current line. Rerun the command with the same Markdown file to resume. Record `training-02.md` through `training-05.md` and `heldout.md` the same way.
 
-The output is `data/batches/<transcript-name>/batch.json`. It points to `golden.md`, `model.md`, and `audio/`. Line 1 in each Markdown file maps to `audio/0001.wav`, line 2 to `audio/0002.wav`, and so on. Empty model predictions occupy a line as `<!-- empty transcript -->`. On Linux, install your distribution's PortAudio runtime if needed. [Sounddevice installation](https://python-sounddevice.readthedocs.io/en/latest/installation.html)
+Collection saves `golden.md` and `audio/` in `data/batches/<transcript-name>/`. On Linux, install your distribution's PortAudio runtime if needed. [Sounddevice installation](https://python-sounddevice.readthedocs.io/en/latest/installation.html)
+
+## Transcribe
+
+If you record on a different machine, copy the batch directory to the same project-relative path on the transcription machine. Run this from the project root.
+
+```sh
+uv run mywispr-transcribe data/batches/training-01
+```
+
+Redwood transcribes the numbered audio files and writes `model.md` and `batch.json` in the batch directory. Line 1 in both transcript files maps to `audio/0001.wav`, line 2 to `audio/0002.wav`, and so on. Empty model predictions occupy a line as `<!-- empty transcript -->`.
 
 ## Train
 
 Run SFT and GRPO for each of the five placements. Both commands take the placement and training manifest.
 
 ```sh
-uv run mywispr-sft encoder-attention data/batches/training/batch.json
-uv run mywispr-grpo encoder-attention data/batches/training/batch.json
+uv run mywispr-sft encoder-attention data/batches/training-01/batch.json
+uv run mywispr-grpo encoder-attention data/batches/training-01/batch.json
 ```
 
 | Placement | LoRA targets |
@@ -37,7 +46,7 @@ Each run starts from the same base and makes one shuffled pass with rank 16, bat
 ## Evaluate
 
 ```sh
-uv run mywispr-eval data/batches/holdout/batch.json data/evals/holdout.json data/runs/training/*
+uv run mywispr-eval data/batches/heldout/batch.json data/evals/heldout.json data/runs/training-01/*
 ```
 
 The script scores the baseline once and compares each supplied checkpoint under Redwood. It reports per-clip transcripts, corpus WER, character edits per 100 reference characters, improvements per adapter MB, latency, real-time factor, and peak Redwood worker RSS on macOS and Linux. To measure recurring terms, put one name or phrase per line in `terms.txt` next to the held-out manifest before evaluating.

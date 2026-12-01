@@ -5,10 +5,7 @@ from contextlib import closing
 from pathlib import Path
 from threading import Lock
 
-from redwood.runtime import Model
-
-from .dataset import Batch, numbered_audio, transcript_lines
-from .inference import base_checkpoint, compiled_checkpoint
+from .dataset import Batch, numbered_audio, transcript_lines, write_text_atomically
 
 type Take = tuple[Path, str]
 
@@ -35,11 +32,7 @@ def collect(transcript: Path) -> None:
 
     lines = transcript_lines(transcript)
     directory = Path("data/batches") / transcript.stem
-    batch = Batch(
-        golden_transcript_path=directory / "golden.md",
-        audio_dir=directory / "audio",
-        model_transcript_path=directory / "model.md",
-    )
+    batch = Batch.from_directory(directory)
     batch.audio_dir.mkdir(parents=True, exist_ok=True)
     if batch.golden_transcript_path.exists():
         if transcript_lines(batch.golden_transcript_path) != lines:
@@ -63,25 +56,8 @@ def collect(transcript: Path) -> None:
         print(f"{directory} has {len(takes) - len(missing)} of {len(takes)} clips.")
         capture(missing)
 
-    audio_paths = numbered_audio(batch.audio_dir, len(lines))
-    predictions = []
-    print(f"Transcribing {len(audio_paths)} clips with Redwood.", flush=True)
-    with Model[str, str](compiled_checkpoint(base_checkpoint())) as model:
-        for path in audio_paths:
-            prediction = " ".join(model.run(str(path)).strip().splitlines())
-            predictions.append(prediction or "<!-- empty transcript -->")
-    write_text_atomically(batch.model_transcript_path, "\n".join(predictions) + "\n")
-    write_text_atomically(manifest, batch.model_dump_json(indent=2) + "\n")
-    print(manifest)
-
-
-def write_text_atomically(path: Path, text: str) -> None:
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    try:
-        temporary.write_text(text, encoding="utf-8")
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    numbered_audio(batch.audio_dir, len(lines))
+    print(f"Saved {len(lines)} clips in {directory}.")
 
 
 def capture(takes: list[Take]) -> None:
