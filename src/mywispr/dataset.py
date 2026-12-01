@@ -1,0 +1,69 @@
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from .shared_dataclasses import Clip
+
+
+class Batch(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    golden_transcript_path: Path
+    audio_dir: Path
+    model_transcript_path: Path
+
+    @field_validator("golden_transcript_path", "audio_dir", "model_transcript_path")
+    @classmethod
+    def project_relative(cls, path: Path) -> Path:
+        if path.is_absolute() or ".." in path.parts:
+            raise ValueError("Batch paths must be relative to the project root")
+        return path
+
+
+def transcript_lines(path: Path) -> list[str]:
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    if not lines:
+        raise ValueError(f"The transcript has no lines: {path}")
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            raise ValueError(f"Blank transcript line {number} in {path}")
+    return [line.strip() for line in lines]
+
+
+def numbered_audio(directory: Path, count: int) -> list[Path]:
+    paths = sorted(
+        (
+            path
+            for path in directory.iterdir()
+            if path.is_file()
+            and not path.name.startswith(".")
+            and path.suffix != ".tmp"
+        ),
+        key=lambda path: (len(path.stem), path.name),
+    )
+    if len(paths) != count:
+        raise ValueError(
+            f"Expected {count} audio files in {directory}, found {len(paths)}"
+        )
+    for number, path in enumerate(paths, start=1):
+        if path.stem != f"{number:04}":
+            raise ValueError(
+                f"Expected audio file {number:04} in {directory}, found {path.name}"
+            )
+    return paths
+
+
+def read_batch(manifest: Path) -> list[Clip]:
+    batch = Batch.model_validate_json(manifest.read_text(encoding="utf-8"))
+    golden = transcript_lines(batch.golden_transcript_path)
+    model = transcript_lines(batch.model_transcript_path)
+    if len(golden) != len(model):
+        raise ValueError(
+            f"Transcript line counts differ for {manifest}: {len(golden)} golden, {len(model)} model"
+        )
+    return [
+        Clip(path, line)
+        for path, line in zip(
+            numbered_audio(batch.audio_dir, len(golden)), golden, strict=True
+        )
+    ]

@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-mywispr = "mywispr:main"
+mywispr-collect = "mywispr.collect:main"
 
 [build-system]
 requires = ["setuptools>=61"]
