@@ -14,6 +14,8 @@ dependencies = [
 
 [project.scripts]
 mywispr-collect = "mywispr.collect:main"
+mywispr-sft = "mywispr.training.sft:main"
+mywispr-grpo = "mywispr.training.grpo:main"
 
 [build-system]
 requires = ["setuptools>=61"]
