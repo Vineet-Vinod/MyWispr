@@ -8,7 +8,8 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "pydantic>=2.14.2",
+    "redwood-trillim==0.0.2",
+    "sounddevice==0.5.6",
 ]
 
 [project.scripts]
@@ -20,19 +21,21 @@ build-backend = "setuptools.build_meta"
 
 [dependency-groups]
 dev = [
-    "hypothesis>=6.170.14",
     "mypy>=2.4.1",
-    "pytest>=9.2.0",
     "ruff>=0.17.3",
     "taskipy>=1.14.1",
+    "mlx==0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx[cpu]==0.32.5; sys_platform == 'linux'",
 ]
+
+[tool.uv]
+environments = ["sys_platform == 'darwin'", "sys_platform == 'linux'"]
 
 [tool.taskipy.tasks]
 lint = "ruff check ."
 fmt = "ruff format ."
-test = "pytest ."
 check = "task lint && mypy src"
-clean = "rm -rf build dist src/*.egg-info .pytest_cache .ruff_cache .mypy_cache"
+clean = "rm -rf build dist src/*.egg-info .ruff_cache .mypy_cache"
 licenses = "uvx --from pip-licenses pip-licenses --python=.venv/bin/python --from=mixed --format=plain-vertical --with-license-file --with-notice-file --no-license-path --output-file THIRD_PARTY_LICENSES"
 build = "uv build"
 rebuild = "task clean && task build"
