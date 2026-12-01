@@ -34,4 +34,12 @@ uv run mywispr-grpo encoder-attention data/batches/training/batch.json
 
 Each run starts from the same base and makes one shuffled pass with rank 16, batch size 4, learning rate 0.0003, and seed 329. GRPO samples four transcripts per clip and takes two policy updates per batch. The output goes to `data/runs/<training-batch>/<objective>-<placement>/`. It contains the merged checkpoint and `training.json` with run time, peak MLX memory, parameter count, and the adapter's serialized size.
 
+## Evaluate
+
+```sh
+uv run mywispr-eval data/batches/holdout/batch.json data/evals/holdout.json data/runs/training/*
+```
+
+The script scores the baseline once and compares each supplied checkpoint under Redwood. It reports per-clip transcripts, corpus WER, character edits per 100 reference characters, improvements per adapter MB, latency, real-time factor, and peak Redwood worker RSS on macOS and Linux. To measure recurring terms, put one name or phrase per line in `terms.txt` next to the held-out manifest before evaluating.
+
 Run lint and type checking with `uv run task check`.
