@@ -1,15 +1,14 @@
-import wave
 from argparse import ArgumentParser
 from collections.abc import Buffer
 from contextlib import closing
 from pathlib import Path
 from threading import Lock
 
-from .dataset import Batch, numbered_audio, transcript_lines, write_text_atomically
+from .dataset import BATCHES, numbered_audio, prepare_batch, write_wav
 
 type Take = tuple[Path, str]
 
-MIN_SECONDS = 20
+MIN_SECONDS = 15
 MAX_SECONDS = 30
 
 
@@ -27,20 +26,8 @@ def main() -> None:
 
 
 def collect(transcript: Path) -> None:
-    if transcript.suffix.lower() != ".md" or transcript.stem in {".", ".."}:
-        raise ValueError("Provide a Markdown transcript with a .md extension")
-
-    lines = transcript_lines(transcript)
-    directory = Path("data/batches") / transcript.stem
-    batch = Batch.from_directory(directory)
-    batch.audio_dir.mkdir(parents=True, exist_ok=True)
-    if batch.golden_transcript_path.exists():
-        if transcript_lines(batch.golden_transcript_path) != lines:
-            raise ValueError(
-                f"The transcript for {directory} changed. Use the original text or a new filename."
-            )
-    else:
-        write_text_atomically(batch.golden_transcript_path, "\n".join(lines) + "\n")
+    batch, lines = prepare_batch(transcript)
+    directory = BATCHES / transcript.stem
 
     manifest = directory / "batch.json"
     if manifest.exists():
@@ -87,7 +74,7 @@ def capture(takes: list[Take]) -> None:
         return take
 
     first_path, first_line = takes[0]
-    print(f"Line {first_path.stem}\n{first_line}")
+    print(f"\n\nLine {first_path.stem}\n{first_line}")
     input("Press Enter to start recording. ")
     try:
         with closing(
@@ -98,7 +85,7 @@ def capture(takes: list[Take]) -> None:
             stream.start()
             for index, (path, line) in enumerate(takes):
                 if index:
-                    print(f"Line {path.stem}\n{line}")
+                    print(f"\n\nLine {path.stem}\n{line}")
                 while True:
                     command = input(
                         "Enter to mark the end of this line, or r then Enter to retry. "
@@ -124,16 +111,3 @@ def capture(takes: list[Take]) -> None:
                     cut()
     except sounddevice.PortAudioError as error:
         raise RuntimeError(f"Microphone error: {error}") from error
-
-
-def write_wav(output: Path, pcm: bytearray, rate: int) -> None:
-    temporary = output.with_suffix(".wav.tmp")
-    try:
-        with wave.open(str(temporary), "wb") as wav:
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(rate)
-            wav.writeframes(pcm)
-        temporary.replace(output)
-    finally:
-        temporary.unlink(missing_ok=True)
