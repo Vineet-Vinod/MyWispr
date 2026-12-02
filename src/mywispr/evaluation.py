@@ -13,10 +13,47 @@ from time import perf_counter
 from redwood.processing.utils import load_audio
 from redwood.runtime import Model
 
-from .dataset import read_batch, transcript_lines
+from .dataset import (
+    TEST_REAL,
+    TEST_SYNTHETIC,
+    generation_events,
+    read_split,
+)
 from .inference import MODEL_DIR, base_checkpoint, compiled_checkpoint
-from .metrics import edit_distance, words
+from .metrics import edit_distance, term_words, words
 from .shared_dataclasses import Clip
+
+TERMS = {
+    tuple(term_words(text))
+    for text in (
+        "Ryan",
+        "Matt",
+        "Walker",
+        "Gabriel",
+        "Aadhavan",
+        "Arjun",
+        "JT",
+        "Ivan",
+        "Abdul",
+        "Srirama",
+        "William",
+        "Olivia",
+        "C++",
+        "mmap",
+        "malloc",
+        "realloc",
+        "AtCoder",
+        "LeetCode",
+        "Codeforces",
+        "Dijkstra",
+        "Fenwick",
+        "Bellman-Ford",
+        "AddressSanitizer",
+        "diarization",
+        "sieve",
+        "carriage return",
+    )
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +114,10 @@ def evaluate(
             reference = unicodedata.normalize("NFC", clip.exact_transcript)
             prediction = unicodedata.normalize("NFC", hypothesis)
             reference_words, predicted_words = words(reference), words(prediction)
-            expected = [occurrences(reference_words, term) for term in terms]
-            recognized = [occurrences(predicted_words, term) for term in terms]
+            reference_terms = term_words(reference)
+            predicted_terms = term_words(prediction)
+            expected = [occurrences(reference_terms, term) for term in terms]
+            recognized = [occurrences(predicted_terms, term) for term in terms]
             scores.append(
                 ClipScore(
                     audio_path=clip.audio_path.as_posix(),
@@ -122,42 +161,48 @@ def evaluate(
     )
 
 
+def compare(
+    score: Evaluation, baseline: Evaluation, adapter_bytes: int
+) -> dict[str, object]:
+    adapter_mb = adapter_bytes / 1_000_000
+    wer_delta = 100 * (baseline.wer - score.wer)
+    char_delta = baseline.character_edits_per_100 - score.character_edits_per_100
+    return {
+        **asdict(score),
+        "wer_improvement_pp": wer_delta,
+        "character_edits_improvement_per_100": char_delta,
+        "wer_improvement_pp_per_mb": wer_delta / adapter_mb,
+        "character_edits_improvement_per_100_per_mb": char_delta / adapter_mb,
+    }
+
+
 def main() -> None:
     parser = ArgumentParser(
-        description="Score Whisper Small checkpoints on a held-out batch"
+        description="Compare checkpoints on the real and synthetic test sets"
     )
-    parser.add_argument("holdout", type=Path, help="Held-out batch.json")
-    parser.add_argument("report", type=Path, help="Output JSON report")
     parser.add_argument(
-        "checkpoints",
-        type=Path,
-        nargs="*",
-        help="Merged checkpoints to compare against the baseline",
+        "checkpoints", type=Path, nargs="*", help="Defaults to all experiment runs"
     )
+    parser.add_argument("--output", type=Path, default=Path("data/eval.json"))
     args = parser.parse_args()
-    holdout: Path = args.holdout
-    report_path: Path = args.report
-    checkpoints: list[Path] = args.checkpoints
+    report_path: Path = args.output
+    checkpoints: list[Path] = args.checkpoints or sorted(
+        path.parent
+        for path in Path("data/runs").glob("*/*/training.json")
+        if (path.parent / "model.safetensors").is_file()
+    )
     if report_path.exists():
         raise FileExistsError(report_path)
-
-    clips = read_batch(holdout)
-    terms_file = holdout.with_name("terms.txt")
-    terms = (
-        {tuple(words(line)) for line in transcript_lines(terms_file)} - {()}
-        if terms_file.exists()
-        else set()
-    )
+    splits = {split: read_split(split) for split in (TEST_REAL, TEST_SYNTHETIC)}
     base = base_checkpoint()
-    comparisons = []
+    events = generation_events()
+    comparisons: list[dict[str, object]] = []
     with get_context("spawn").Pool(1, maxtasksperchild=1) as pool:
-        baseline: Evaluation = pool.apply(
-            evaluate, (compiled_checkpoint(base), clips, terms)
-        )
-        print(
-            f"baseline  WER {baseline.wer:.2%}  character edits/100 {baseline.character_edits_per_100:.2f}",
-            flush=True,
-        )
+        compiled_base = compiled_checkpoint(base)
+        baselines: dict[str, Evaluation] = {}
+        for split, clips in splits.items():
+            baselines[split] = pool.apply(evaluate, (compiled_base, clips, TERMS))
+            print(f"baseline {split}  WER {baselines[split].wer:.2%}", flush=True)
         for checkpoint in checkpoints:
             training: dict[str, object] = json.loads(
                 (checkpoint / "training.json").read_text(encoding="utf-8")
@@ -167,38 +212,37 @@ def main() -> None:
                 raise ValueError(
                     f"Invalid adapter size in {checkpoint / 'training.json'}"
                 )
+            scores: dict[str, dict[str, object]] = {}
             with TemporaryDirectory(dir=MODEL_DIR) as temporary:
                 compiled = compiled_checkpoint(checkpoint, Path(temporary) / "compiled")
-                candidate: Evaluation = pool.apply(evaluate, (compiled, clips, terms))
-            wer_delta = 100 * (baseline.wer - candidate.wer)
-            char_delta = (
-                baseline.character_edits_per_100 - candidate.character_edits_per_100
-            )
-            adapter_mb = adapter_bytes / 1_000_000
+                for split, clips in splits.items():
+                    candidate: Evaluation = pool.apply(
+                        evaluate, (compiled, clips, TERMS)
+                    )
+                    scores[split] = compare(candidate, baselines[split], adapter_bytes)
+                    print(
+                        f"{checkpoint.name} {split}  WER {candidate.wer:.2%}",
+                        flush=True,
+                    )
             comparisons.append(
                 {
-                    **asdict(candidate),
-                    "model": checkpoint.as_posix(),
+                    "checkpoint": checkpoint.as_posix(),
                     "training": training,
-                    "wer_improvement_pp": wer_delta,
-                    "character_edits_improvement_per_100": char_delta,
-                    "wer_improvement_pp_per_mb": wer_delta / adapter_mb,
-                    "character_edits_improvement_per_100_per_mb": char_delta
-                    / adapter_mb,
+                    "test": scores,
                 }
-            )
-            print(
-                f"{checkpoint.name}  WER {candidate.wer:.2%}  character edits/100 {candidate.character_edits_per_100:.2f}",
-                flush=True,
             )
 
     report_path.parent.mkdir(parents=True, exist_ok=True)
     with report_path.open("x", encoding="utf-8") as report:
         json.dump(
             {
-                "holdout": holdout.as_posix(),
-                "baseline": asdict(baseline),
+                "baseline": {
+                    split: asdict(score) for split, score in baselines.items()
+                },
                 "checkpoints": comparisons,
+                "generation_runs": [
+                    event for event in events if event.get("kind") != "clip"
+                ],
             },
             report,
             indent=2,
