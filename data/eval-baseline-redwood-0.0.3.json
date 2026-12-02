@@ -2631,42 +2631,6 @@
   "checkpoints": [],
   "generation_runs": [
     {
-      "run": "da4c41246515452b9714cc977645765f",
-      "kind": "setup",
-      "model_revision": "39592ff23c9ef80098bb74895d104c26275fe2c9",
-      "reference_seed": 329,
-      "setup_seconds": 0.01217762500164099,
-      "encoding_seconds": 725.3792524999881,
-      "references_encoded": 125,
-      "workers": 6,
-      "preview": true
-    },
-    {
-      "run": "da4c41246515452b9714cc977645765f",
-      "kind": "generation",
-      "clips": 18,
-      "requested_clips": 18,
-      "wall_seconds": 42.90088033300708
-    },
-    {
-      "run": "2f0a39328ab54248b5fb9d548aafaf55",
-      "kind": "setup",
-      "model_revision": "39592ff23c9ef80098bb74895d104c26275fe2c9",
-      "reference_seed": 329,
-      "setup_seconds": 0.012272124993614852,
-      "encoding_seconds": 0.14139054200495593,
-      "references_encoded": 0,
-      "workers": 6,
-      "preview": false
-    },
-    {
-      "run": "2f0a39328ab54248b5fb9d548aafaf55",
-      "kind": "generation",
-      "clips": 2050,
-      "requested_clips": 2050,
-      "wall_seconds": 4355.827849624999
-    },
-    {
       "run": "80a7fda4686343859437ae948baa5f40",
       "kind": "setup",
       "redwood_version": "0.0.3",
