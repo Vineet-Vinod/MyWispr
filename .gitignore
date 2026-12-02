@@ -14,4 +14,28 @@ wheels/
 .ruff_cache/
 .mypy_cache/
 
-/data/
+# Keep the text and measurements used in the paper.
+/data/*
+!/data/batches/
+/data/batches/*
+!/data/batches/train-real/
+!/data/batches/train-synthetic/
+!/data/batches/test-real/
+!/data/batches/test-synthetic/
+/data/batches/*/*
+!/data/batches/*/golden.md
+!/data/batches/*/model.md
+
+!/data/tts/
+/data/tts/*
+!/data/tts/generation.jsonl
+
+!/data/runs/
+/data/runs/*
+!/data/runs/*/
+/data/runs/*/*
+!/data/runs/*/*/
+/data/runs/*/*/*
+!/data/runs/*/*/training.json
+
+!/data/eval*.json

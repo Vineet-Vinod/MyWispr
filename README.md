@@ -1,54 +1,70 @@
 # MyWispr
 
-A Whisper Small personalization study for macOS and Linux. Redwood runs CPU inference. Training uses MLX on Apple Silicon with macOS 14 or later, or MLX's CPU backend on x86-64 or ARM64 Linux with glibc 2.35 or later. Run the scripts from the repository root after `uv sync`. The pinned base checkpoint downloads when first needed. [MLX installation requirements](https://ml-explore.github.io/mlx/build/html/install.html)
-
-## Collect
-
-Write one 20–30 second passage per line in a UTF-8 Markdown file, with no blank lines. Use separate files for training and held-out audio.
+A single-speaker Whisper Small personalization study. Redwood runs English Pocket TTS and Whisper inference on the CPU. MLX trains the LoRA adapters. Run from the project root with Python 3.12 or newer on macOS or Linux.
 
 ```sh
-uv run mywispr-collect transcripts/training-01.md
+uv sync --locked
 ```
 
-Press Enter to start and again after reading each line. The next take starts at the same boundary. Type `r` and press Enter to retry the current line. Rerun the command with the same Markdown file to resume. Record `training-02.md` through `training-05.md` and `heldout.md` the same way.
+Training uses MLX on Apple Silicon or its CPU backend on Linux. Linux recording may require your distribution's PortAudio runtime. The first model runs download and compile the pinned weights. For Pocket TTS voice cloning, accept the model access terms and run `uvx hf auth login` once. [Pocket TTS weights](https://huggingface.co/kyutai/pocket-tts)
 
-Collection saves `golden.md` and `audio/` in `data/batches/<transcript-name>/`. On Linux, install your distribution's PortAudio runtime if needed. [Sounddevice installation](https://python-sounddevice.readthedocs.io/en/latest/installation.html)
-
-## Transcribe
-
-If you record on a different machine, copy the batch directory to the same project-relative path on the transcription machine. Run this from the project root.
+## Record
 
 ```sh
-uv run mywispr-transcribe data/batches/training-01
+uv run mywispr-collect transcripts/train-real.md
+uv run mywispr-collect transcripts/test-real.md
 ```
 
-Redwood transcribes the numbered audio files and writes `model.md` and `batch.json` in the batch directory. Line 1 in both transcript files maps to `audio/0001.wav`, line 2 to `audio/0002.wav`, and so on. Empty model predictions occupy a line as `<!-- empty transcript -->`.
+The collector prints each passage in the terminal. Press Enter to start the first clip and after reading each line. Type `r` and press Enter to retry. Each take must last 15–30 seconds. Rerun the same command to resume from the first missing clip.
 
-## Train
+Each batch lives under `data/batches/<transcript-name>/`, with `golden.md` and an `audio/` directory.
 
-Run SFT and GRPO for each of the five placements. Both commands take the placement and training manifest.
+## Generate and transcribe
 
 ```sh
-uv run mywispr-sft encoder-attention data/batches/training-01/batch.json
-uv run mywispr-grpo encoder-attention data/batches/training-01/batch.json
+uv run mywispr-generate --preview
+uv run mywispr-transcribe data/tts/preview
+uv run mywispr-generate
+uv run mywispr-transcribe
 ```
 
-| Placement | LoRA targets |
+The preview renders a few training passages containing names and technical terms. Listen to the WAVs in `data/tts/preview/audio/` before the full render. Generation uses only `train-real` for voice references. A small pronunciation map expands forms such as `C++` for Pocket TTS while the golden transcript keeps the exact written form. The full run renders 1,875 training and 175 test WAVs. Rerunning generation reuses matching audio and cached voice embeddings.
+
+`mywispr-transcribe` processes all four batches by default. Pass a batch directory to process just that batch. It writes `model.md` and `batch.json` alongside the golden transcript. Line 1 maps to `audio/0001.wav`, line 2 to `audio/0002.wav`, and so on.
+
+The generation log at `data/tts/generation.jsonl` records setup and encoding time, render wall time, and worker time and audio duration for each clip. Every invocation gets a separate run ID. Sum worker times to compare the cost of different synthetic subsets. Use the wall time to report the elapsed cost of a render.
+
+## Train and evaluate
+
+```sh
+uv run mywispr-experiment
+uv run mywispr-ablation
+uv run mywispr-eval
+```
+
+The full experiment crosses supervised fine-tuning and GRPO with encoder self-attention, decoder self-attention, cross-attention, all attention, and all attention plus MLPs. Each run starts from stock Whisper Small and uses all 2,000 training clips, rank 16, and seed 329. To run one pair, use `mywispr-experiment --objective sft --placement all-attention`. The trainers read the numbered audio and golden transcripts directly.
+
+The scaling runs all use all-attention SFT and 500 updates at batch size 4. Hybrid runs present the same 125 real clips in the same slots and fill the other 1,875 slots by cycling through nested synthetic pools. The real-only control repeats the 125 real clips for the same update budget.
+
+| Condition | Unique real clips | Unique synthetic clips |
+| --- | ---: | ---: |
+| Real only | 125 | 0 |
+| 10% | 125 | 75 |
+| 50% | 125 | 875 |
+| 75% | 125 | 1,375 |
+| 100% | 125 | 1,875 |
+
+The ablation reuses the full all-attention SFT checkpoint for the 100% point. Finished runs are skipped on rerun. Checkpoints and training metadata live under `data/runs/`.
+
+The evaluator writes `data/eval.json` with separate results for the 25 real and 175 synthetic test clips. It reports WER, character edits per 100 reference characters, recurring term recall, gains per adapter MB, latency, real-time factor, peak inference memory, and training and generation times. It evaluates all locally available checkpoints by default. Pass a checkpoint path to evaluate one run, or `--output data/eval-reproduced.json` to save a separate report.
+
+Git tracks the study passages under `transcripts/`. Add paper outputs at these paths as the pipeline writes them.
+
+| Output | Path |
 | --- | --- |
-| `encoder-attention` | Encoder self-attention |
-| `decoder-attention` | Decoder self-attention |
-| `cross-attention` | Decoder attention over encoder outputs |
-| `all-attention` | All three attention groups |
-| `all-attention-mlp` | All attention and both stacks' MLP projections |
+| Golden transcripts and stock Whisper transcriptions | `data/batches/<split>/golden.md` and `data/batches/<split>/model.md` |
+| TTS generation timings | `data/tts/generation.jsonl` |
+| Training time and run statistics | `data/runs/<group>/<run>/training.json` |
+| Checkpoint evaluations | `data/eval*.json` |
 
-Each run starts from the same base and makes one shuffled pass with rank 16, batch size 4, learning rate 0.0003, and seed 329. GRPO samples four transcripts per clip and takes two policy updates per batch. The output goes to `data/runs/<training-batch>/<objective>-<placement>/`. It contains the merged checkpoint and `training.json` with run time, peak MLX memory, parameter count, and the adapter's serialized size.
-
-## Evaluate
-
-```sh
-uv run mywispr-eval data/batches/heldout/batch.json data/evals/heldout.json data/runs/training-01/*
-```
-
-The script scores the baseline once and compares each supplied checkpoint under Redwood. It reports per-clip transcripts, corpus WER, character edits per 100 reference characters, improvements per adapter MB, latency, real-time factor, and peak Redwood worker RSS on macOS and Linux. To measure recurring terms, put one name or phrase per line in `terms.txt` next to the held-out manifest before evaluating.
-
-Run lint and type checking with `uv run task check`.
+Audio, voice embeddings, and model weights stay in local storage under `data/`. Run lint and type checking with `uv run task check`.
