@@ -123,30 +123,14 @@ def numbered_audio(directory: Path, count: int) -> list[Path]:
     return paths
 
 
-def read_clips(batch: Batch) -> list[Clip]:
+def read_split(split: str) -> list[Clip]:
+    batch = Batch.from_directory(BATCHES / split)
     golden = transcript_lines(batch.golden_transcript_path)
+    if golden != transcript_lines(TRANSCRIPT_PATHS[split]):
+        raise ValueError(f"Collected text differs from {TRANSCRIPT_PATHS[split]}")
     return [
         Clip(path, line)
         for path, line in zip(
             numbered_audio(batch.audio_dir, len(golden)), golden, strict=True
         )
     ]
-
-
-def read_split(split: str) -> list[Clip]:
-    clips = read_clips(Batch.from_directory(BATCHES / split))
-    if [clip.exact_transcript for clip in clips] != transcript_lines(
-        TRANSCRIPT_PATHS[split]
-    ):
-        raise ValueError(f"Collected text differs from {TRANSCRIPT_PATHS[split]}")
-    return clips
-
-
-def read_batch(manifest: Path) -> list[Clip]:
-    batch = Batch.model_validate_json(manifest.read_text(encoding="utf-8"))
-    clips = read_clips(batch)
-    if len(clips) != len(transcript_lines(batch.model_transcript_path)):
-        raise ValueError(
-            f"Golden and model transcript line counts differ for {manifest}"
-        )
-    return clips

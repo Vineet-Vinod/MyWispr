@@ -5,7 +5,7 @@ import mlx.core as mx
 
 from ..metrics import edit_distance
 from ..shared_dataclasses import Clip
-from .common import Trainer, run, teacher_forcing, token_log_probs
+from .common import Trainer, teacher_forcing, token_log_probs
 from .whisper import EOS, LAYERS, MAX_NEW_TOKENS, PREFIX, DecoderCache, Weights
 
 GROUP_SIZE = 4
@@ -81,7 +81,3 @@ def step(trainer: Trainer, audio: mx.array, clips: list[Clip]) -> float:
     for _ in range(POLICY_UPDATES):
         value = trainer.update(*gradients(trainer.adapters))
     return value
-
-
-def main() -> None:
-    run("grpo", step)

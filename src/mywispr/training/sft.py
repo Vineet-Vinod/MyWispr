@@ -1,7 +1,7 @@
 import mlx.core as mx
 
 from ..shared_dataclasses import Clip
-from .common import Trainer, run, teacher_forcing, token_log_probs
+from .common import Trainer, teacher_forcing, token_log_probs
 from .whisper import EOS, MAX_NEW_TOKENS, PREFIX, Weights
 
 
@@ -24,7 +24,3 @@ def step(trainer: Trainer, audio: mx.array, clips: list[Clip]) -> float:
         return -mx.where(mask, token_log_probs(logits, labels), 0).sum() / mask.sum()
 
     return trainer.update(*mx.value_and_grad(loss)(trainer.adapters))
-
-
-def main() -> None:
-    run("sft", step)

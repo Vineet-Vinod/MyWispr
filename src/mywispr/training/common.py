@@ -1,8 +1,6 @@
 import json
 import math
-import random
 import shutil
-from argparse import ArgumentParser
 from collections.abc import Callable
 from importlib.metadata import version
 from pathlib import Path
@@ -16,13 +14,11 @@ from mlx.optimizers import Adam
 from redwood.processing.preprocessing import whisper
 from tokenizers import Tokenizer
 
-from ..dataset import read_batch
 from ..inference import PROCESSOR_FILES, base_checkpoint
 from ..shared_dataclasses import Clip
 from .whisper import (
     EOS,
     LORA_SCALE,
-    PLACEMENTS,
     PREFIX,
     Weights,
     WhisperSmall,
@@ -95,23 +91,6 @@ def token_log_probs(logits: mx.array, labels: mx.array) -> mx.array:
     logits = logits.astype(mx.float32)
     selected = mx.take_along_axis(logits, labels[..., None], axis=-1).squeeze(-1)
     return selected - mx.logsumexp(logits, axis=-1)
-
-
-def run(objective: str, step: Step) -> None:
-    parser = ArgumentParser(
-        description=f"Train a Whisper Small checkpoint with {objective.upper()}"
-    )
-    parser.add_argument("placement", choices=tuple(PLACEMENTS))
-    parser.add_argument("data", type=Path, help="Training batch.json")
-    args = parser.parse_args()
-    manifest: Path = args.data
-    placement: str = args.placement
-    clips = read_batch(manifest)
-    output = (
-        Path("data/runs") / manifest.resolve().parent.name / f"{objective}-{placement}"
-    )
-    random.Random(SEED).shuffle(clips)
-    train(objective, placement, clips, output, step, {"data": manifest.as_posix()})
 
 
 def train(
