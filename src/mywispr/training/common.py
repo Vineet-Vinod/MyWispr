@@ -42,6 +42,7 @@ class Trainer:
         self.tokenizer = Tokenizer.from_file(str(checkpoint / "tokenizer.json"))
         self.adapters = new_adapters(self.model.weights, placement, RANK)
         self.optimizer = Adam(learning_rate=LEARNING_RATE, bias_correction=True)
+        self.updates = 0
         self.train_encoder = any(
             name.startswith("model.encoder.") for name in self.adapters
         )
@@ -59,6 +60,7 @@ class Trainer:
         value = float(loss.item().real)
         if not math.isfinite(value):
             raise RuntimeError("Non-finite training loss")
+        self.updates += 1
         return value
 
 
@@ -108,16 +110,32 @@ def run(objective: str, step: Step) -> None:
     output = (
         Path("data/runs") / manifest.resolve().parent.name / f"{objective}-{placement}"
     )
-    if output.exists():
+    random.Random(SEED).shuffle(clips)
+    train(objective, placement, clips, output, step, {"data": manifest.as_posix()})
+
+
+def train(
+    objective: str,
+    placement: str,
+    clips: list[Clip],
+    output: Path,
+    step: Step,
+    data: dict[str, object],
+) -> None:
+    if output.exists() and (
+        not output.is_dir() or (output / "model.safetensors").exists()
+    ):
         raise FileExistsError(output)
+    if not clips:
+        raise ValueError("Training requires at least one clip")
 
     checkpoint = base_checkpoint()
     mx.random.seed(SEED)
-    random.Random(SEED).shuffle(clips)
     mx.reset_peak_memory()
     start = perf_counter()
     trainer = Trainer(checkpoint, placement)
-    for batch_number, offset in enumerate(range(0, len(clips), BATCH_SIZE), start=1):
+    batches = range(0, len(clips), BATCH_SIZE)
+    for offset in batches:
         batch = clips[offset : offset + BATCH_SIZE]
         audio = mel_batch(batch, checkpoint)
         if not trainer.train_encoder:
@@ -130,11 +148,12 @@ def run(objective: str, step: Step) -> None:
         )
 
     training = {
+        **data,
         "objective": objective,
         "placement": placement,
-        "data": manifest.as_posix(),
         "clips": len(clips),
-        "batches": batch_number,
+        "batches": len(batches),
+        "optimizer_updates": trainer.updates,
         "rank": RANK,
         "lora_scale": LORA_SCALE,
         "batch_size": BATCH_SIZE,
@@ -177,4 +196,12 @@ def save_checkpoint(
         (checkpoint / "training.json").write_text(
             json.dumps(training, indent=2) + "\n", encoding="utf-8"
         )
-        checkpoint.rename(output)
+        if not output.exists():
+            checkpoint.rename(output)
+        else:
+            weights_path = output / "model.safetensors"
+            if weights_path.exists():
+                raise FileExistsError(weights_path)
+            # A checkout can already contain training.json. Publish the weights last.
+            for name in (*PROCESSOR_FILES, "training.json", weights_path.name):
+                (checkpoint / name).replace(output / name)
