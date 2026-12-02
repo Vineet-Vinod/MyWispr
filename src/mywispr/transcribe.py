@@ -55,8 +55,11 @@ def transcribe(directory: Path) -> None:
     lines = transcript_lines(batch.golden_transcript_path)
     audio_paths = numbered_audio(batch.audio_dir, len(lines))
     checkpoint = compiled_checkpoint(base_checkpoint())
-    workers = min(8, max(1, (os.cpu_count() or 2) // 2), len(audio_paths))
-    print(f"Transcribing {len(audio_paths)} clips in {directory}.", flush=True)
+    workers = min(os.cpu_count() or 1, len(audio_paths))
+    print(
+        f"Transcribing {len(audio_paths)} clips in {directory} with {workers} Redwood workers.",
+        flush=True,
+    )
     with get_context("spawn").Pool(workers) as pool:
         groups = pool.starmap(
             decode,
