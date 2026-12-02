@@ -34,6 +34,8 @@ The preview renders a few training passages containing names and technical terms
 
 The generation log at `data/tts/generation.jsonl` records setup and encoding time, render wall time, and worker time and audio duration for each clip. Every invocation gets a separate run ID. Sum worker times to compare the cost of different synthetic subsets. Use the wall time to report the elapsed cost of a render.
 
+Bulk voice encoding, synthesis, and Whisper transcription use up to 16 workers. Each worker keeps one Redwood model open and runs it on one CPU thread. Compiled models and voice caches use the installed Redwood version in their paths.
+
 ## Train and evaluate
 
 ```sh

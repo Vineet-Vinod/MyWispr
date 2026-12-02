@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "redwood-trillim==0.0.2",
+    "redwood-trillim==0.0.3",
     "sounddevice==0.5.6",
 ]
 

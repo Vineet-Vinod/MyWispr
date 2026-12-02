@@ -2,14 +2,17 @@ import hashlib
 import shutil
 import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.request import Request, urlopen
 
+REDWOOD_VERSION = version("redwood-trillim")
+BULK_WORKERS = 16
 MODEL_DIR = Path("data/models/whisper-small")
 CHECKPOINT = MODEL_DIR / "checkpoint"
 RDL = MODEL_DIR / "whisper.rdl"
-BASELINE = MODEL_DIR / "compiled"
+BASELINE = MODEL_DIR / f"compiled-{REDWOOD_VERSION}"
 
 _REVISION = "973afd24965f72e36ca33b3055d56a652f456b4d"
 _HF_URL = f"https://huggingface.co/openai/whisper-small/resolve/{_REVISION}"

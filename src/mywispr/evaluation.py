@@ -19,7 +19,7 @@ from .dataset import (
     generation_events,
     read_split,
 )
-from .inference import MODEL_DIR, base_checkpoint, compiled_checkpoint
+from .inference import MODEL_DIR, REDWOOD_VERSION, base_checkpoint, compiled_checkpoint
 from .metrics import edit_distance, term_words, words
 from .shared_dataclasses import Clip
 
@@ -236,6 +236,7 @@ def main() -> None:
     with report_path.open("x", encoding="utf-8") as report:
         json.dump(
             {
+                "redwood_version": REDWOOD_VERSION,
                 "baseline": {
                     split: asdict(score) for split, score in baselines.items()
                 },

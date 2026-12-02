@@ -30,7 +30,7 @@ from .dataset import (
     write_text_atomically,
     write_wav,
 )
-from .inference import compile_model, download
+from .inference import BULK_WORKERS, REDWOOD_VERSION, compile_model, download
 from .shared_dataclasses import Clip
 
 MODEL = Path("data/models/pocket-tts")
@@ -117,31 +117,44 @@ def setup_models() -> Path:
     for name, (asset, digest) in RDL.items():
         source = MODEL / f"{asset}.rdl"
         download(f"https://trillim.com/rdl/{asset}.rdl", source, digest)
-        compile_model(source, checkpoint, MODEL / name)
+        compile_model(source, checkpoint, MODEL / f"{name}-{REDWOOD_VERSION}")
     return checkpoint
 
 
+def encode_voices(jobs: list[tuple[Path, Path]]) -> None:
+    with Runtime(MODEL / f"encoder-{REDWOOD_VERSION}", threads=1) as encoder:
+        for audio, path in jobs:
+            samples = load_audio(audio, sample_rate=SAMPLE_RATE).samples[:VOICE_SAMPLES]
+            samples = np.pad(samples, (0, -len(samples) % VOICE_FRAME))
+            voice = encoder.run({"audio": samples[None, :]})["voice"]
+            temporary = path.with_suffix(".tmp")
+            with temporary.open("wb") as file:
+                np.save(file, voice, allow_pickle=False)
+            temporary.replace(path)
+
+
 def voice_bank(clips: list[Clip]) -> tuple[list[Path], int]:
-    cache = TTS / "voices"
+    cache = TTS / "voices" / REDWOOD_VERSION
     cache.mkdir(parents=True, exist_ok=True)
-    created = 0
     voices = []
-    with Runtime(MODEL / "encoder", threads=4) as encoder:
-        for clip in clips:
-            digest = sha256(clip.audio_path.read_bytes()).hexdigest()
-            path = cache / f"{REVISION}-{digest}.npy"
-            if not path.is_file():
-                samples = load_audio(clip.audio_path, sample_rate=SAMPLE_RATE).samples
-                samples = samples[:VOICE_SAMPLES]
-                samples = np.pad(samples, (0, -len(samples) % VOICE_FRAME))
-                voice = encoder.run({"audio": samples[None, :]})["voice"]
-                temporary = path.with_suffix(".tmp")
-                with temporary.open("wb") as file:
-                    np.save(file, voice, allow_pickle=False)
-                temporary.replace(path)
-                created += 1
-            voices.append(path)
-    return voices, created
+    missing: dict[Path, Path] = {}
+    for clip in clips:
+        digest = sha256(clip.audio_path.read_bytes()).hexdigest()
+        path = cache / f"{REVISION}-{digest}.npy"
+        if not path.is_file():
+            missing[path] = clip.audio_path
+        voices.append(path)
+
+    jobs = [(audio, path) for path, audio in missing.items()]
+    if jobs:
+        workers = min(BULK_WORKERS, os.cpu_count() or 1, len(jobs))
+        print(
+            f"Encoding {len(jobs)} voice references with {workers} Redwood workers.",
+            flush=True,
+        )
+        with get_context("spawn").Pool(workers) as pool:
+            pool.map(encode_voices, [jobs[slot::workers] for slot in range(workers)])
+    return voices, len(jobs)
 
 
 def reference_indices(lines: list[str], references: list[Clip]) -> list[int]:
@@ -219,7 +232,7 @@ def record(run_id: str, event: dict[str, object]) -> None:
 
 
 def render(checkpoint: Path, run_id: str, jobs: list[Render]) -> None:
-    with Runtime(MODEL / "generator", threads=4) as runtime:
+    with Runtime(MODEL / f"generator-{REDWOOD_VERSION}", threads=1) as runtime:
         for path, text, voice_path, reference_audio, input_hash in jobs:
             started = perf_counter()
             voice = np.load(voice_path, allow_pickle=False)
@@ -273,7 +286,8 @@ def generate(preview: bool) -> None:
             voice = voices[voice_index]
             input_hash = sha256(
                 (
-                    RDL["generator"][1]
+                    REDWOOD_VERSION
+                    + RDL["generator"][1]
                     + RDL["encoder"][1]
                     + voice.stem
                     + spoken_text(text)
@@ -289,18 +303,20 @@ def generate(preview: bool) -> None:
                 (path, text, voice, references[voice_index].audio_path, input_hash)
             )
 
-    workers = min(6, max(1, (os.cpu_count() or 4) // 4), len(jobs))
+    workers = min(BULK_WORKERS, os.cpu_count() or 1, len(jobs))
     run_id = uuid4().hex
     record(
         run_id,
         {
             "kind": "setup",
+            "redwood_version": REDWOOD_VERSION,
             "model_revision": REVISION,
             "reference_seed": SEED,
             "setup_seconds": setup_seconds,
             "encoding_seconds": encoding_seconds,
             "references_encoded": encoded,
             "workers": workers,
+            "threads_per_worker": 1,
             "preview": preview,
         },
     )

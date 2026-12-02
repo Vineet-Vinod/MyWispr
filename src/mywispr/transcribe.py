@@ -13,7 +13,7 @@ from .dataset import (
     transcript_lines,
     write_text_atomically,
 )
-from .inference import base_checkpoint, compiled_checkpoint
+from .inference import BULK_WORKERS, base_checkpoint, compiled_checkpoint
 
 
 def decode(checkpoint: Path, paths: list[Path]) -> list[str]:
@@ -55,7 +55,7 @@ def transcribe(directory: Path) -> None:
     lines = transcript_lines(batch.golden_transcript_path)
     audio_paths = numbered_audio(batch.audio_dir, len(lines))
     checkpoint = compiled_checkpoint(base_checkpoint())
-    workers = min(os.cpu_count() or 1, len(audio_paths))
+    workers = min(BULK_WORKERS, os.cpu_count() or 1, len(audio_paths))
     print(
         f"Transcribing {len(audio_paths)} clips in {directory} with {workers} Redwood workers.",
         flush=True,

@@ -3,8 +3,8 @@ revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'darwin'",
-    "python_full_version < '3.15' and sys_platform == 'darwin'",
     "python_full_version >= '3.15' and sys_platform == 'linux'",
+    "python_full_version < '3.15' and sys_platform == 'darwin'",
     "python_full_version < '3.15' and sys_platform == 'linux'",
 ]
 supported-markers = [
@@ -641,7 +641,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "redwood-trillim", specifier = "==0.0.2" },
+    { name = "redwood-trillim", specifier = "==0.0.3" },
     { name = "sounddevice", specifier = "==0.5.6" },
 ]
 
@@ -945,7 +945,7 @@ wheels = [
 
 [[package]]
 name = "redwood-trillim"
-version = "0.0.2"
+version = "0.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2" },
@@ -958,10 +958,10 @@ dependencies = [
     { name = "transformers" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/66/a0b81bf28d672d58f798698040ce180fc71beef0148c7628fb3396d67802/redwood_trillim-0.0.2-py3-none-macosx_13_0_arm64.whl", hash = "sha256:2b71cb68a2bf56bf5fcf6bc58be9896ad76317701e9901ae0a87cbefb3acfe75", size = 2622111, upload-time = "2026-11-30T03:05:43.304Z" },
-    { url = "https://files.pythonhosted.org/packages/ab/74/e009f741dc925746ec912c8157e33b4e80bcd20765d459ffcfbacdea4def/redwood_trillim-0.0.2-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:ad42615460abf36d6b40e019415d1eac4a17a9ab4b8ffc28398998cd8a0bd18e", size = 1801410, upload-time = "2026-11-30T03:05:44.483Z" },
-    { url = "https://files.pythonhosted.org/packages/71/f8/ff337e27a2cea65b38edcb7df1189e828ab23bc7cd4999a458eca78f9061/redwood_trillim-0.0.2-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:2075bad2729b72b0afe679599aaade8071e687367c4c6415433565b117a3e56f", size = 2799215, upload-time = "2026-11-30T03:05:45.787Z" },
-    { url = "https://files.pythonhosted.org/packages/47/95/5c9d88cda44de3022a806d07092ae481d9800f8100ab8f6fb9cdd157cad3/redwood_trillim-0.0.2-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:c75674e4ea0388d1042212cc0a2ffbd21e3fdbb46859dbf2ef88c28696784a0c", size = 2028745, upload-time = "2026-11-30T03:05:46.95Z" },
+    { url = "https://files.pythonhosted.org/packages/da/bb/6ebda116eb8c3249a367c2fd50da406cde0314e7ef32e4dd437bc8515660/redwood_trillim-0.0.3-py3-none-macosx_13_0_arm64.whl", hash = "sha256:ab662bd843b8f2941b9b6f54605679f5c2f681e54a00bf6e671ddf1d6bb3a429", size = 2657158, upload-time = "2026-12-02T11:59:37.824Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/f9/72fc4598f4919327b7a783dc9650d4697ce0cfc08f939a119bcf0df5a401/redwood_trillim-0.0.3-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:7fa3e0682fad1d4fc812ec4d9406e32af753de58ee8fb4370ad491308fa54c55", size = 1838880, upload-time = "2026-12-02T11:59:39.393Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/b2/0f261361795002d63e9ca3a3405d990ef88d0e36f5e2cca9b77ceb625530/redwood_trillim-0.0.3-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:e45b92eafb27c0be89691da6678cd09ffbbc9d956f4db1c0f7941295527b6faa", size = 2831922, upload-time = "2026-12-02T11:59:40.783Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/81/f1e9b2e9f516d4f8ff5cbed657b7ac5a8016ce9281965c61119c4c6c52b9/redwood_trillim-0.0.3-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:1506638c16d2fb08dbc6011f9ccf9e89c1174759d604f5fc17e4fed089409130", size = 2070063, upload-time = "2026-12-02T11:59:41.923Z" },
 ]
 
 [[package]]
