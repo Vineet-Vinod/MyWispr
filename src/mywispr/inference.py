@@ -61,16 +61,22 @@ def compiled_checkpoint(checkpoint: Path, output: Path = BASELINE) -> Path:
         RDL,
         "5e040f42f88f282cd5f67a12dded0859f83fab81ef3fa00a90b280edc3b0b3d6",
     )
+    return compile_model(RDL, checkpoint, output)
+
+
+def compile_model(rdl: Path, checkpoint: Path, output: Path) -> Path:
+    if (output / "executable.json").is_file():
+        return output
     subprocess.run(
         [
             str(Path(sys.executable).with_name("redwood")),
             "compile",
-            str(RDL.resolve()),
+            str(rdl.resolve()),
             f"checkpoint={checkpoint.resolve()}",
             "--output",
             str(output.resolve()),
         ],
-        cwd=MODEL_DIR,
+        cwd=rdl.resolve().parent,
         check=True,
     )
     return output
