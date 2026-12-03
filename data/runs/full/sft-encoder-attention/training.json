@@ -1,0 +1,21 @@
+{
+  "unique_real_clips": 125,
+  "unique_synthetic_clips": 1875,
+  "real_presentations": 125,
+  "synthetic_presentations": 1875,
+  "objective": "sft",
+  "placement": "encoder-attention",
+  "clips": 2000,
+  "batches": 500,
+  "optimizer_updates": 500,
+  "rank": 16,
+  "lora_scale": 2.0,
+  "batch_size": 4,
+  "learning_rate": 0.0003,
+  "seed": 329,
+  "mlx_version": "0.32.5",
+  "trainable_parameters": 1179648,
+  "training_seconds": 426.03285229099856,
+  "peak_mlx_memory_bytes": 4225944044,
+  "adapter_bytes": 4729195
+}

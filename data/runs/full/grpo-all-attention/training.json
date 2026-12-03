@@ -1,0 +1,21 @@
+{
+  "unique_real_clips": 125,
+  "unique_synthetic_clips": 1875,
+  "real_presentations": 125,
+  "synthetic_presentations": 1875,
+  "objective": "grpo",
+  "placement": "all-attention",
+  "clips": 2000,
+  "batches": 500,
+  "optimizer_updates": 1000,
+  "rank": 16,
+  "lora_scale": 2.0,
+  "batch_size": 4,
+  "learning_rate": 0.0003,
+  "seed": 329,
+  "mlx_version": "0.32.5",
+  "trainable_parameters": 3538944,
+  "training_seconds": 5706.381798499999,
+  "peak_mlx_memory_bytes": 11917651776,
+  "adapter_bytes": 14188084
+}
