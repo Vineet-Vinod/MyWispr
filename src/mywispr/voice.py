@@ -37,8 +37,18 @@ def pocket_model(name: str) -> tuple[Path, Path]:
     source = MODEL / f"{name}.rdl"
     download(f"https://trillim.com/rdl/{name}.rdl", source, RDL[name])
     graph = source.read_text()
+    graph_name = f"{name}-full"
     if name == "pocket_tts_encoder":
         graph = graph.replace("MAX_SAMPLES = 240000", f"MAX_SAMPLES = {MAX_SAMPLES}")
+        # Redwood's x86 projection needs contiguous rows after the transpose.
+        graph = graph.replace(
+            '    x = Linear(Permute(x, (1, 0)), W["flow_lm.speaker_proj_weight"])',
+            "    x = Permute(x, (1, 0))\n"
+            "    frames = Dim(x, 0)\n"
+            "    x = Gather(x, indices=Reshape(Iota(frames), (frames, 1)))\n"
+            '    x = Linear(x, W["flow_lm.speaker_proj_weight"])',
+        )
+        graph_name += "-contiguous"
     else:
         graph = graph.replace(
             "CAPACITY = MAX_TEXT + MAX_FRAMES + 512",
@@ -46,9 +56,9 @@ def pocket_model(name: str) -> tuple[Path, Path]:
         ).replace(
             "maximum_shape=(512, WIDTH)", f"maximum_shape=({MAX_VOICE_FRAMES}, WIDTH)"
         )
-    rdl = MODEL / f"{name}-full.rdl"
+    rdl = MODEL / f"{graph_name}.rdl"
     write_text_atomically(rdl, graph)
-    compiled = compile_model(rdl, checkpoint, MODEL / f"{name}-full-{REDWOOD_VERSION}")
+    compiled = compile_model(rdl, checkpoint, MODEL / f"{graph_name}-{REDWOOD_VERSION}")
     return checkpoint, compiled
 
 
