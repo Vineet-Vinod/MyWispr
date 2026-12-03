@@ -25,7 +25,7 @@ uv run eval
 ```
 
 - `collect` prints one passage at a time. Press Enter to start, then press Enter after each 15–30 second take. Type `r` to retry a take. Run the same command to resume.
-- `voice-encode` prints [the reference script](transcripts/voice-reference.md) and records one take of about two minutes. It saves the recording to `data/voice/reference.wav` and encodes the entire take to `data/voice/full-encoding.npy`.
+- `voice-encode` prints [the reference script](transcripts/voice-reference.md) and records a 25–30 second take. It saves the recording to `data/voice/reference.wav` and encodes the entire take to `data/voice/full-encoding.npy`.
 - `generate` uses that encoding for the 1,875 synthetic training passages. It resumes missing clips and writes wall time to `data/generation.json`.
 - `transcribe` runs stock Whisper on the 2,000 training and 125 real test clips. It writes `model.md` and `batch.json` in each batch and corpus scores to `data/baseline.json`.
 - `experiments` trains five LoRA placements with SFT and GRPO, then runs the all-attention SFT ablations. Every run uses rank 16 and seed 329. It skips completed runs in `data/runs/`.
