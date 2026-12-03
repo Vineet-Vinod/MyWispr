@@ -1,15 +1,12 @@
-from argparse import ArgumentParser
 from itertools import cycle, islice
 from pathlib import Path
 from random import Random
 
-from .dataset import TRAIN_REAL, TRAIN_SYNTHETIC, generation_events, read_split
-from .shared_dataclasses import Clip
+from .dataset import RUNS, TRAIN_REAL, TRAIN_SYNTHETIC, Clip, read_split
 from .training import grpo, sft
 from .training.common import SEED, train
 from .training.whisper import PLACEMENTS
 
-RUNS = Path("data/runs")
 OBJECTIVES = {"sft": sft.step, "grpo": grpo.step}
 REAL_COUNT = 125
 SYNTHETIC_COUNT = 1875
@@ -42,18 +39,6 @@ def schedule(real: list[Clip], synthetic: list[Clip], size: int) -> list[Clip]:
     ]
 
 
-def render_seconds(clips: list[Clip]) -> float | None:
-    timings: dict[str, float] = {}
-    for event in generation_events():
-        seconds = event.get("seconds")
-        if event.get("kind") == "clip" and isinstance(seconds, (int, float)):
-            timings[str(event["audio"])] = float(seconds)
-    paths = [clip.audio_path.as_posix() for clip in clips]
-    if any(path not in timings for path in paths):
-        return None
-    return sum((timings[path] for path in paths), 0.0)
-
-
 def run(
     objective: str,
     placement: str,
@@ -78,21 +63,14 @@ def run(
             "unique_synthetic_clips": size,
             "real_presentations": len(real) if size else len(real) + len(synthetic),
             "synthetic_presentations": len(synthetic) if size else 0,
-            "synthetic_render_worker_seconds": render_seconds(synthetic[:size]),
         },
     )
 
 
 def main() -> None:
-    parser = ArgumentParser(
-        description="Train the full placement and objective comparison"
-    )
-    parser.add_argument("--objective", choices=tuple(OBJECTIVES))
-    parser.add_argument("--placement", choices=tuple(PLACEMENTS))
-    args = parser.parse_args()
     real, synthetic = training_data()
-    for objective in [args.objective] if args.objective else OBJECTIVES:
-        for placement in [args.placement] if args.placement else PLACEMENTS:
+    for objective in OBJECTIVES:
+        for placement in PLACEMENTS:
             run(
                 objective,
                 placement,
@@ -101,21 +79,5 @@ def main() -> None:
                 SYNTHETIC_COUNT,
                 RUNS / "full" / f"{objective}-{placement}",
             )
-
-
-def ablation_main() -> None:
-    parser = ArgumentParser(
-        description="Train the fixed-update SFT synthetic-data ablation"
-    )
-    parser.parse_args()
-    real, synthetic = training_data()
     for label, size in ABLATORS.items():
         run("sft", "all-attention", real, synthetic, size, RUNS / "ablation" / label)
-    run(
-        "sft",
-        "all-attention",
-        real,
-        synthetic,
-        SYNTHETIC_COUNT,
-        RUNS / "full" / "sft-all-attention",
-    )

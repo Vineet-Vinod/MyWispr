@@ -13,12 +13,12 @@ dependencies = [
 ]
 
 [project.scripts]
-mywispr-collect = "mywispr.collect:main"
-mywispr-generate = "mywispr.generate:main"
-mywispr-transcribe = "mywispr.transcribe:main"
-mywispr-experiment = "mywispr.experiments:main"
-mywispr-ablation = "mywispr.experiments:ablation_main"
-mywispr-eval = "mywispr.evaluation:main"
+collect = "mywispr.collect:main"
+voice-encode = "mywispr.voice:main"
+generate = "mywispr.generate:main"
+transcribe = "mywispr.transcribe:main"
+experiments = "mywispr.experiments:main"
+eval = "mywispr.evaluation:main"
 
 [build-system]
 requires = ["setuptools>=61"]

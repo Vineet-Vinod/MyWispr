@@ -21,14 +21,12 @@ wheels/
 !/data/batches/train-real/
 !/data/batches/train-synthetic/
 !/data/batches/test-real/
-!/data/batches/test-synthetic/
 /data/batches/*/*
 !/data/batches/*/golden.md
 !/data/batches/*/model.md
 
-!/data/tts/
-/data/tts/*
-!/data/tts/generation.jsonl
+!/data/generation.json
+!/data/baseline.json
 
 !/data/runs/
 /data/runs/*

@@ -1,6 +1,6 @@
 import mlx.core as mx
 
-from ..shared_dataclasses import Clip
+from ..dataset import Clip
 from .common import Trainer, teacher_forcing, token_log_probs
 from .whisper import EOS, MAX_NEW_TOKENS, PREFIX, Weights
 

@@ -3,8 +3,8 @@ from typing import cast
 
 import mlx.core as mx
 
+from ..dataset import Clip
 from ..metrics import edit_distance
-from ..shared_dataclasses import Clip
 from .common import Trainer, teacher_forcing, token_log_probs
 from .whisper import EOS, LAYERS, MAX_NEW_TOKENS, PREFIX, DecoderCache, Weights
 

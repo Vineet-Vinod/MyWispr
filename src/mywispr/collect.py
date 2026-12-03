@@ -1,10 +1,10 @@
-from argparse import ArgumentParser
+import sys
 from collections.abc import Buffer
 from contextlib import closing
 from pathlib import Path
 from threading import Lock
 
-from .dataset import BATCHES, numbered_audio, prepare_batch, write_wav
+from .dataset import numbered_audio, prepare_batch, write_wav
 
 type Take = tuple[Path, str]
 
@@ -13,29 +13,17 @@ MAX_SECONDS = 30
 
 
 def main() -> None:
-    parser = ArgumentParser(
-        description="Record one clip per line of a Markdown transcript"
-    )
-    parser.add_argument("transcript", type=Path)
-    try:
-        collect(parser.parse_args().transcript)
-    except KeyboardInterrupt:
-        parser.exit(130, "\nRerun the command to resume the batch.\n")
-    except (OSError, ValueError, RuntimeError) as error:
-        parser.exit(1, f"{error}\n")
+    if len(sys.argv) != 2 or sys.argv[1] == "--help":
+        raise SystemExit("Usage: collect <markdown-file>")
+    collect(Path(sys.argv[1]))
 
 
 def collect(transcript: Path) -> None:
-    batch, lines = prepare_batch(transcript)
-    directory = BATCHES / transcript.stem
-
-    manifest = directory / "batch.json"
-    if manifest.exists():
-        print(f"Batch already finalized at {manifest}.")
-        return
+    directory, lines = prepare_batch(transcript)
+    audio_dir = directory / "audio"
 
     takes = [
-        (batch.audio_dir / f"{number:04}.wav", line)
+        (audio_dir / f"{number:04}.wav", line)
         for number, line in enumerate(lines, start=1)
     ]
     missing = [take for take in takes if not take[0].is_file()]
@@ -43,11 +31,13 @@ def collect(transcript: Path) -> None:
         print(f"{directory} has {len(takes) - len(missing)} of {len(takes)} clips.")
         capture(missing)
 
-    numbered_audio(batch.audio_dir, len(lines))
+    numbered_audio(audio_dir, len(lines))
     print(f"Saved {len(lines)} clips in {directory}.")
 
 
-def capture(takes: list[Take]) -> None:
+def capture(
+    takes: list[Take], min_seconds: int = MIN_SECONDS, max_seconds: int = MAX_SECONDS
+) -> None:
     import sounddevice  # type: ignore[import-untyped]
 
     lock = Lock()
@@ -81,7 +71,7 @@ def capture(takes: list[Take]) -> None:
             sounddevice.RawInputStream(channels=1, dtype="int16", callback=receive)
         ) as stream:
             rate = round(float(stream.samplerate))
-            max_frames = MAX_SECONDS * rate
+            max_frames = max_seconds * rate
             stream.start()
             for index, (path, line) in enumerate(takes):
                 if index:
@@ -100,9 +90,9 @@ def capture(takes: list[Take]) -> None:
                         print("Take discarded.")
                     elif dropped:
                         print("The microphone dropped samples.")
-                    elif not MIN_SECONDS <= seconds <= MAX_SECONDS:
+                    elif not min_seconds <= seconds <= max_seconds:
                         print(
-                            f"Recorded {seconds:.2f}s. Read each line in {MIN_SECONDS}–{MAX_SECONDS}s."
+                            f"Recorded {seconds:.2f}s. Take must be {min_seconds}–{max_seconds}s."
                         )
                     else:
                         write_wav(path, audio, rate)

@@ -1,11 +1,19 @@
 import hashlib
+import os
+import resource
 import shutil
 import subprocess
 import sys
+import wave
 from importlib.metadata import version
+from multiprocessing import get_context
 from pathlib import Path
+from statistics import median
 from tempfile import NamedTemporaryFile
+from time import perf_counter
 from urllib.request import Request, urlopen
+
+from redwood.runtime import Model
 
 REDWOOD_VERSION = version("redwood-trillim")
 BULK_WORKERS = 16
@@ -94,3 +102,53 @@ def base_checkpoint() -> Path:
         "1d7734884874f1a1513ed9aa760a4f8e97aaa02fd6d93a3a85d27b2ae9ca596b",
     )
     return CHECKPOINT
+
+
+def decode_group(
+    compiled: Path, paths: list[Path]
+) -> tuple[list[tuple[str, float, float]], float, int]:
+    results = []
+    start = perf_counter()
+    with Model[str, str](compiled, threads=1) as model:
+        load_seconds = perf_counter() - start
+        for path in paths:
+            with wave.open(str(path), "rb") as wav:
+                duration = wav.getnframes() / wav.getframerate()
+            start = perf_counter()
+            prediction = model.run(str(path))
+            results.append(
+                (
+                    " ".join(prediction.splitlines()).strip(),
+                    perf_counter() - start,
+                    duration,
+                )
+            )
+    rss = int(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
+    return results, load_seconds, rss * (1 if sys.platform == "darwin" else 1024)
+
+
+def decode(compiled: Path, paths: list[Path]) -> tuple[list[str], dict[str, object]]:
+    workers = min(BULK_WORKERS, os.cpu_count() or 1, len(paths))
+    start = perf_counter()
+    with get_context("spawn").Pool(workers) as pool:
+        groups = pool.starmap(
+            decode_group,
+            [(compiled, paths[index::workers]) for index in range(workers)],
+        )
+    wall_seconds = perf_counter() - start
+    ordered = [
+        groups[index % workers][0][index // workers] for index in range(len(paths))
+    ]
+    warm = [seconds for results, _, _ in groups for _, seconds, _ in results[1:]]
+    audio_seconds = sum(duration for _, _, duration in ordered)
+    return [text for text, _, _ in ordered], {
+        "workers": workers,
+        "threads_per_worker": 1,
+        "load_seconds": max(seconds for _, seconds, _ in groups),
+        "first_clip_seconds": ordered[0][1],
+        "median_clip_seconds": median(warm) if warm else None,
+        "real_time_factor": sum(seconds for _, seconds, _ in ordered) / audio_seconds,
+        "peak_redwood_rss_bytes": max(rss for _, _, rss in groups),
+        "batch_wall_seconds": wall_seconds,
+        "batch_real_time_factor": wall_seconds / audio_seconds,
+    }

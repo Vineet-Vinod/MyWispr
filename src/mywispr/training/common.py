@@ -14,8 +14,8 @@ from mlx.optimizers import Adam
 from redwood.processing.preprocessing import whisper
 from tokenizers import Tokenizer
 
+from ..dataset import Clip
 from ..inference import PROCESSOR_FILES, base_checkpoint
-from ..shared_dataclasses import Clip
 from .whisper import (
     EOS,
     LORA_SCALE,
@@ -109,6 +109,7 @@ def train(
         raise ValueError("Training requires at least one clip")
 
     checkpoint = base_checkpoint()
+    mx.set_cache_limit(512 * 1024**2)
     mx.random.seed(SEED)
     mx.reset_peak_memory()
     start = perf_counter()
