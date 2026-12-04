@@ -25,6 +25,9 @@ tables = "mywispr.report:main"
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.package-data]
+mywispr = ["*.rdl"]
+
 [dependency-groups]
 dev = [
     "mypy>=2.4.1",

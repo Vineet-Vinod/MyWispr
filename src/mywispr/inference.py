@@ -21,7 +21,7 @@ REDWOOD_VERSION = version("redwood-trillim")
 BULK_WORKERS = 16
 MODEL_DIR = Path("data/models/whisper-small")
 CHECKPOINT = MODEL_DIR / "checkpoint"
-RDL = MODEL_DIR / "whisper.rdl"
+WHISPER_RDL = Path(__file__).with_name("whisper.rdl")
 BASELINE = MODEL_DIR / f"compiled-{REDWOOD_VERSION}"
 
 _REVISION = "973afd24965f72e36ca33b3055d56a652f456b4d"
@@ -67,17 +67,12 @@ def verify_digest(path: Path, expected: str) -> None:
 
 
 def compiled_checkpoint(checkpoint: Path, output: Path = BASELINE) -> Path:
-    if (output / "executable.json").is_file():
-        return output
-    download(
-        "https://trillim.com/rdl/whisper.rdl",
-        RDL,
-        "5e040f42f88f282cd5f67a12dded0859f83fab81ef3fa00a90b280edc3b0b3d6",
-    )
-    return compile_model(RDL, checkpoint, output)
+    return compile_model(WHISPER_RDL, checkpoint, output)
 
 
 def compile_model(rdl: Path, checkpoint: Path, output: Path) -> Path:
+    graph_digest = hashlib.sha256(rdl.read_bytes()).hexdigest()[:12]
+    output = output.with_name(f"{output.name}-{graph_digest}")
     if (output / "executable.json").is_file():
         return output
     subprocess.run(

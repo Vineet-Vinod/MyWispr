@@ -1,6 +1,6 @@
 # MyWispr
 
-A single-speaker Whisper Small personalization study. Redwood runs Pocket TTS and Whisper on the CPU. MLX trains the LoRA adapters. Use Python 3.12 or newer on macOS or Linux.
+A single-speaker Whisper Small personalization study. [Redwood](https://github.com/Trillim/Redwood) runs Pocket TTS and Whisper on the CPU. The RDL model definitions are bundled in `src/mywispr`. MLX trains the LoRA adapters. Use Python 3.12 or newer on macOS or Linux.
 
 ## Setup
 

@@ -8,8 +8,8 @@ from redwood.processing.utils import load_audio
 from redwood.runtime import Runtime
 
 from .collect import capture
-from .dataset import TRANSCRIPTS, write_text_atomically
-from .inference import REDWOOD_VERSION, compile_model, download
+from .dataset import TRANSCRIPTS
+from .inference import REDWOOD_VERSION, compile_model
 
 VOICE_DIR = Path("data/voice")
 RECORDING = VOICE_DIR / "reference.wav"
@@ -23,10 +23,6 @@ MAX_SAMPLES = MAX_SECONDS * SAMPLE_RATE
 MODEL = Path("data/models/pocket-tts")
 REVISION = "39592ff23c9ef80098bb74895d104c26275fe2c9"
 LANGUAGE = "languages/english_2026-01"
-RDL = {
-    "pocket_tts_encoder": "cf248fccd1a1ed11d4d4cf61a5fdb63c2b8d4cad2b036f5f72f1131df4fe6a00",
-    "pocket_tts": "ceb5b77f92e34db5cdb489cfb96545f747b46cb631809a0ca1caf82f1a283a79",
-}
 
 
 def pocket_model(name: str) -> tuple[Path, Path]:
@@ -36,23 +32,8 @@ def pocket_model(name: str) -> tuple[Path, Path]:
         allow_patterns=[f"{LANGUAGE}/model.safetensors", f"{LANGUAGE}/tokenizer.model"],
     )
     checkpoint = Path(snapshot) / LANGUAGE
-    source = MODEL / f"{name}.rdl"
-    download(f"https://trillim.com/rdl/{name}.rdl", source, RDL[name])
-    rdl = source
-    if name == "pocket_tts_encoder":
-        graph = source.read_text()
-        graph = graph.replace("MAX_SAMPLES = 240000", f"MAX_SAMPLES = {MAX_SAMPLES}")
-        # Redwood's x86 projection needs contiguous rows after the transpose.
-        graph = graph.replace(
-            '    x = Linear(Permute(x, (1, 0)), W["flow_lm.speaker_proj_weight"])',
-            "    x = Permute(x, (1, 0))\n"
-            "    frames = Dim(x, 0)\n"
-            "    x = Gather(x, indices=Reshape(Iota(frames), (frames, 1)))\n"
-            '    x = Linear(x, W["flow_lm.speaker_proj_weight"])',
-        )
-        rdl = MODEL / f"{name}-{MAX_SECONDS}s-contiguous.rdl"
-        write_text_atomically(rdl, graph)
-    compiled = compile_model(rdl, checkpoint, MODEL / f"{rdl.stem}-{REDWOOD_VERSION}")
+    rdl = Path(__file__).with_name(f"{name}.rdl")
+    compiled = compile_model(rdl, checkpoint, MODEL / f"{name}-{REDWOOD_VERSION}")
     return checkpoint, compiled
 
 
