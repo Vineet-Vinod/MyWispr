@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 BATCHES = Path("data/batches")
 RUNS = Path("data/runs")
+EVAL_REPORT = Path("data/eval.json")
 TRANSCRIPTS = Path("transcripts")
 TRAIN_REAL = "train-real"
 TRAIN_SYNTHETIC = "train-synthetic"

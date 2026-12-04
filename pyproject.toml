@@ -19,6 +19,7 @@ generate = "mywispr.generate:main"
 transcribe = "mywispr.transcribe:main"
 experiments = "mywispr.experiments:main"
 eval = "mywispr.evaluation:main"
+tables = "mywispr.report:main"
 
 [build-system]
 requires = ["setuptools>=61"]

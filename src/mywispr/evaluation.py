@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .dataset import RUNS, TEST_REAL, read_split, write_json
+from .dataset import EVAL_REPORT, RUNS, TEST_REAL, read_split, write_json
 from .inference import (
     MODEL_DIR,
     REDWOOD_VERSION,
@@ -47,7 +47,7 @@ def main() -> None:
         "expected_checkpoints": len(checkpoints),
         "checkpoints": results,
     }
-    output = Path("data/eval.json")
+    output = EVAL_REPORT
     write_json(output, report)
     for checkpoint in checkpoints:
         training: dict[str, object] = json.loads(
