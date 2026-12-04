@@ -1,0 +1,198 @@
+\documentclass{article}
+\usepackage[preprint]{neurips_2025}
+\makeatletter
+\renewcommand{\@noticestring}{Draft for Stanford CS329H, Autumn 2026.}
+\makeatother
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{color}
+\usepackage{pdfpages}
+\usepackage[hidelinks]{hyperref}
+\input{tables}
+
+\title{MyWispr: Personalizing Whisper with Limited Real Speech}
+\author{Vineet Vinod \\ Stanford University \\ \texttt{vvineet@stanford.edu}}
+
+\begin{document}
+\raggedbottom
+\maketitle
+
+\begin{abstract}
+Automatic speech recognition (ASR) models such as OpenAI Whisper and NVIDIA Parakeet transcribe everyday speech accurately \citep{radford2023whisper,nvidia2025parakeet}. Errors in names, slang, and technical vocabulary still require correction and worsen the user experience. We study whether personalizing OpenAI Whisper Small improves a speaker's recurring vocabulary while preserving general speech accuracy. One speaker read 250 passages, split equally between training and testing. We compared five low-rank adapter (LoRA) placements \citep{hu2022lora} with supervised fine-tuning (SFT) \citep{ouyang2022feedback} and group relative policy optimization (GRPO) \citep{shao2024grpo}. To reduce the human data needed to expand the training set, we generated 1,875 additional passages with text-to-speech conditioned on a short voice sample. We measured word and character error, recurring-term recall, error reduction per megabyte of adapter weights, inference latency, and memory use. SFT beat GRPO on word error rate (WER) at all five LoRA placements. Among SFT placements, encoder attention gave the largest reductions in word and character error per megabyte, while full attention + MLP gave the largest WER improvement. In the fixed-update ablation studying the effect of synthetic speech, we observed overall WER reduce from 3.21\% to 2.61\%, while recurring-term recall fell from 96.5\% to 90.8\% (both exceeded stock Whisper's 74.5\% term recall). These results identify a tradeoff between retaining specific vocabulary and improving accuracy across a user's dictation.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Automatic speech recognition converts spoken words into text. OpenAI Whisper is a widely used open-source ASR model with an encoder that processes audio and a decoder that generates text. Its training used 680,000 hours of audio and text, and the same model family supports multilingual transcription and speech translation into English \citep{radford2023whisper}. For local dictation, Whisper Small offers a starting point that can run on consumer hardware.
+
+Word error rate (WER) is a common metric to measure the performance of ASR models. A low WER still leaves room for mistakes that matter to a user. On our real test recordings, stock Whisper wrote \emph{Shrirama} for Srirama, \emph{Adelon} for Aadhavan, \emph{dykstra} for Dijkstra, and \emph{let me know} for \emph{lemme know}. A name or identifier can change meaning, while normalizing slang can lose the wording the speaker intended. Repeatedly fixing the same mistakes takes away some of the time saved by dictating. We ask whether a small local update can learn these recurring patterns while maintaining accuracy on general passages.
+
+Full fine-tuning updates all model weights, which increases the amount of gradient and optimizer state that training must store. A small, narrow set of examples can also shift a pretrained model away from previously learned behavior \citep{xu2024forgetting}. Low-rank adaptation (LoRA) freezes the original weights and trains small matrices that represent weight updates \citep{hu2022lora}. This speeds up finetuning, requires less compute and retains small per-user personalization state since we only need to store the adapters and can merge them at inference time. We compare several locations to place the adapters because pronunciation, vocabulary, and the alignment between audio and text involve different parts of the model.
+
+Supervised fine-tuning (SFT) learns directly from a demonstration, such as a reference transcription. Reinforcement learning from human feedback (RLHF) can learn a reward from judgments about outputs, then use a policy optimizer such as proximal policy optimization (PPO) to improve the model \citep{ouyang2022feedback,schulman2017ppo}. Direct preference optimization (DPO) uses preferred and rejected outputs as training pairs \citep{rafailov2023dpo}. We compare SFT with group relative policy optimization (GRPO), which can rank several transcripts sampled from the model against the same reference and use their relative rewards in place of a separate value model \citep{shao2024grpo}. It is a practical reinforcement-learning candidate here because it reuses the same small labeled audio set and obtains additional supervision by decoding and scoring candidates.
+
+In the rest of the paper, Section~\ref{sec:related} discusses prior and related work. Section~\ref{sec:methods} describes the experimental setup, data collection, synthesis, training, and evaluation. Section~\ref{sec:results} presents the results, and Section~\ref{sec:conclusion} discusses extensions and concludes.
+
+\section{Prior work}
+\label{sec:related}
+
+\paragraph{Personalization from real corrections.}
+\citet{huber2026dysarthric} adapted Whisper for a speaker with dysarthria using read speech and corrections gathered through a deployed application. Their work shows the value of speaker-specific data collected in use. We study a smaller setup for English dictation in which prepared passages supply the intended text from the start.
+
+\paragraph{Efficient adaptation of Whisper.}
+\citet{liu2024exploration} compared several ways to fine-tune Whisper on low-resource languages, including LoRA. Their experiments motivate the use of a compact adapter when recordings and training resources are limited. Our placement comparison asks how much of Whisper Small needs to adapt for one speaker, with the same rank across placements and measured adapter sizes.
+
+\paragraph{Unusual vocabulary.}
+CB-Whisper uses keyword spotting and explicit hints to recognize user-defined names and terms \citep{li2024cbwhisper}. We study whether such vocabulary can be learned from labeled speech and measure its recall separately from corpus WER. Prior work on mobile ASR also used text-to-speech synthesis to improve recognition of personal names with little effort from the user \citep{sim2019names}.
+
+\paragraph{Sequence-level optimization.}
+\citet{shivakumar2025grpo} used rule-based rewards to apply GRPO to speech recognition. \citet{kumar2026synthetic} reported gains from GRPO over SFT for synthetic-only adaptation to banking speech. We use a character-edit reward and compare the two objectives across matched adapter placements on mixed real and synthetic data for a single speaker.
+
+\paragraph{Synthetic speech.}
+\citet{yang2023text} found that matching the content of synthetic speech was important for ASR personalization in their experiments, and that matching the speaker's style provided less benefit. This motivates examining which terms are present in the synthetic material as well as how much is used. We vary the size of the synthetic data pool while keeping the user vocabulary mixture consistent to quantify the benefit of synthetic data under a fixed training budget.
+
+\section{Experiment setup}
+\label{sec:methods}
+
+\subsection{Collection and voice reference}
+
+One speaker read 250 passages modeled on casual conversation, thinking aloud, and instructions to a coding agent. The prepared text served as the golden transcript. The scripts include names, slang, and terms from programming and AI. We used 125 recordings (39.5 minutes) for training and reserved 125 (35.7 minutes) for evaluation. This split keeps the adaptation side small enough for a setup session while providing an equally sized set for measuring performance. A dictation product would use the training portion for onboarding. Whether a shorter recording session would yield comparable gains remains an open question.
+
+We recorded a separate 25.45-second voice sample with names, technical terms, and conversational language. Pocket TTS \citep{pockettts} encoded the full sample into 319 frames. The encoding was used to condition on the user's voice and carry some of their speaking style and pronunciation into the synthetic speech.
+
+\subsection{Generation and stock transcription}
+
+We generated 1,875 additional training passages, totaling 8.76 hours, with the January 2026 English Pocket TTS checkpoint. Redwood 0.0.3 \citep{redwood} ran synthesis locally on the CPU. We used Redwood because its model descriptions made the compiled inference path easy to configure and its worker processes could render the corpus in parallel. For some technical strings, we spelled out the spoken form in the synthesis input and kept the original notation in the training label. For example, the synthesis input used \emph{C plus plus} for \texttt{C++}.
+
+We ran stock Whisper Small over all training and test clips and saved the transcripts. These gave baseline scores for the real test set. The adaptation targets were the golden training transcripts, while the test transcripts were used for evaluation.
+
+\subsection{Adapter placement and training objective}
+
+We froze Whisper Small and trained rank-16 LoRA adapters with scale 2. Attention adapters updated the query, key, value, and output projections. Encoder self-attention can change how the model represents the speaker's acoustics. Decoder self-attention can change how the model continues a sequence of words. Cross-attention connects those two representations. We compared these three placements individually, all three together, and all attention plus the two feed-forward projections in both stacks. The last condition tests whether adding capacity outside attention improves the transcription.
+
+We trained each placement with SFT and GRPO for ten full-data runs. Each run used 2,000 clips in 500 four-clip batches, seed 329, and Adam with a learning rate of \(3 \times 10^{-4}\). SFT minimized teacher-forced token cross-entropy against the golden transcript, with one update per batch. GRPO sampled four transcriptions per clip and rewarded each by its negative character edit distance divided by reference length. We normalized rewards within each group, clipped the policy ratio between 0.8 and 1.2, and regularized toward stock Whisper with a coefficient of 0.04. GRPO performed two updates per batch. The comparison holds the dataset, schedule, and placement constant, with the update count and computation specific to each objective.
+
+\subsection{Synthetic data ablation}
+
+To test how much synthetic speech is useful, we fixed the objective and placement at all-attention SFT and kept 500 optimizer updates in every run. The real-only condition repeated the 125 real recordings 16 times to fill 2,000 training slots. Each hybrid condition presented the same real recordings once in identical slots and filled the other 1,875 slots by cycling through a nested pool of 75, 875, 1,375, or 1,875 synthetic clips. This compares how to spend the same update budget when the number of unique human recordings is fixed.
+
+\subsection{Evaluation and hardware}
+
+Corpus WER divides the summed word substitutions, insertions, and deletions by the number of reference words. We case-fold for word scoring and ignore punctuation outside words. Normalized character-level Levenshtein distance (NCLD) is the summed character edit distance per 100 reference characters and includes capitalization and punctuation. Recurring-term recall measures matched occurrences of selected names and technical terms, after normalizing spelling and spacing variants such as \emph{C plus plus} and \texttt{C++}. We count a term at most as many times as it occurs in the reference for a clip. As a post hoc check on accuracy outside these terms, we also report WER for the 44 test clips with none of the tracked terms.
+
+To identify changes that aggregate WER can hide, we aligned each model prediction and the stock prediction separately to the same reference. We then counted reference word positions that became correct or incorrect. We measured storage efficiency by dividing the absolute WER or NCLD reduction by the size in decimal megabytes of the saved adapter.
+
+We trained on an Apple M3 Ultra Mac Studio with MLX 0.32.5. For evaluation, we merged adapters into the original checkpoint and used the same Redwood CPU decoding path for all models. Evaluation used 16 workers with one thread each. We recorded the median warm per-clip latency within workers, elapsed time for all 125 clips, and peak resident set size (RSS) per worker.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Transcription accuracy for SFT and GRPO}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Full-data adaptation on 125 real test clips. WER and recurring-term recall are percentages. NCLD is character edits per 100 reference characters. Fixed and New errors count reference words that became correct and incorrect, respectively, relative to stock Whisper. Stock Whisper scored 3.18\% WER, 1.47 NCLD, and 74.5\% recall.}
+\label{tab:placements}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrrrrrrrrrr}
+\toprule
+ & & \multicolumn{5}{c}{SFT} & \multicolumn{5}{c}{GRPO} \\
+\cmidrule(lr){3-7}\cmidrule(lr){8-12}
+Placement & MB & WER & NCLD & Recall & Fixed & \shortstack{New\\errors} & WER & NCLD & Recall & Fixed & \shortstack{New\\errors} \\
+\midrule
+\GridRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{SFT.}
+Every placement improved on stock WER, from 3.18\% to between 2.55\% and 2.89\% (Table~\ref{tab:placements}). All attention plus MLP achieved the lowest WER and highest recurring-term recall among the full-data conditions. It cut word edits from 209 to 168 across 6,578 reference words, a 19.6\% relative reduction. Encoder-attention SFT made one additional word edit and achieved the lowest character error at 1.21 edits per 100 reference characters. Its term recall was 82.3\%, compared with 93.6\% for all attention plus MLP.
+
+\paragraph{GRPO.}
+Encoder attention and all attention plus MLP improved on stock WER. The other three GRPO placements increased WER. SFT achieved lower WER at every matched placement, although all-attention-plus-MLP GRPO had slightly fewer character edits than the corresponding SFT run. SFT used the known target at every training token, while GRPO learned from relative scores for sampled sequences. When the reference transcript is available and the stock recognizer is already accurate, the direct supervision is one plausible reason for SFT's advantage. 
+
+\paragraph{Word-level changes.}
+The lowest-WER model (All attention + MLP, SFT) corrected 98 previously incorrect reference words and introduced errors at 63 previously correct positions. For example, it recognized Srirama in 9 of 9 cases versus 1 of 9 for stock, Aadhavan in 7 of 9 versus 0 of 9, and LeetCode in 4 of 4 versus 0 of 4. Recognition of \texttt{mmap} fell from 2 of 4 to 1 of 4. 
+
+\subsection{Inference, adapter size, and training cost}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Resource measurements for the full-data experiments. WER gain is percentage points per MB. Character gain is edits saved per 100 reference characters per MB. Latency is the median warm worker time, and batch time covers all 125 test clips.}
+\label{tab:resources}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & Train & WER & Char. & Latency & Batch & Peak RSS \\
+Checkpoint & (min) & gain & gain & (s) & (s) & (GiB) \\
+\midrule
+\ResourceRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both objectives produced merged Whisper Small checkpoints with similar inference costs to the stock model (Table~\ref{tab:resources}). Median warm latency ranged from 3.02 to 3.18 seconds per clip, and peak RSS was about 1.03\,GiB per worker. Stock Whisper and the lowest-WER checkpoint both decoded the test batch in about 28 seconds. 
+
+Encoder-attention SFT gave the most improvement per MB for both error metrics. Its 4.73\,MB adapter saved 0.129 WER percentage points and 0.057 character edits per 100 reference characters per MB. The larger all-attention-plus-MLP adapter has a practical advantage when recurring-term recall is the priority. SFT took about 3.5 to 10.0 minutes per full-data run, compared with 59 to 98 minutes for GRPO. Sampling multiple transcripts and updating the policy twice per batch added substantial training time in GRPO training. 
+
+\subsection{How much synthetic speech helps?}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{All-attention SFT with 500 updates. Real draws count presentations of the 125 real clips. Fixed and New errors show changes relative to stock Whisper, as in Table~\ref{tab:placements}. The final column reports WER on the 44 real test clips whose references contain none of the tracked terms.}
+\label{tab:scaling}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Model & \shortstack{Unique\\synthetic} & \shortstack{Real\\draws} & WER & NCLD & Recall & Fixed & \shortstack{New\\errors} & \shortstack{WER without\\tracked terms} \\
+\midrule
+\ScalingRows
+\bottomrule
+\end{tabular}
+\end{table}
+
+The full hybrid reduced overall WER from 3.21\% with real-only training to 2.61\%, or 39 fewer word edits (Table~\ref{tab:scaling}). A pool of 875 synthetic clips came within two edits of the full set and produced fewer character edits. Cycling through only 75 synthetic clips raised WER to 4.09\%. Repeating a narrow pool provides fewer distinct contexts and overfits, which is a possible explanation for the regression.
+
+The real-only model recognized 136 of 141 recurring terms, compared with 128 for the full hybrid and 105 for stock Whisper. On the 44 clips without tracked terms, real-only WER was 3.42\%, compared with 2.21\% for stock and 2.25\% for the full hybrid, showing signs of forgetting and overfitting to the adaptation dataset. The hybrid therefore returned much of that accuracy while retaining most of the real-only improvement in recurring-term recall.
+
+The schedules also changed how often the model heard the actual speaker say each term. \texttt{mmap}, \texttt{malloc}, and Dijkstra were absent from the synthetic prompts. The real-only run repeated their recorded occurrences 16 times, while the full hybrid saw each recorded occurrence once, and its held-out matches fell by four across those three terms. Differences in synthetic pronunciation and pace could also contribute to the regression.
+
+\subsection{Implications for personal dictation}
+
+We favor SFT for personalization during onboarding. It achieved lower WER than GRPO at every matched placement and trained substantially faster (Tables~\ref{tab:placements} and~\ref{tab:resources}).
+
+Among the SFT placements, encoder attention tied for the smallest adapter at 4.73\,MB and delivered the largest reductions in word and character error per megabyte. Adapting the encoder's audio representations may help Whisper recognize the user's pronunciations. The 25.99\,MB all-attention-plus-MLP adapter achieved the lowest WER and highest recurring-term recall among the full-data runs.
+
+At a fixed update budget, a larger synthetic pool helped preserve accuracy on passages without tracked terms. Repeating only real clips or cycling through 75 synthetic clips increased WER on these passages, consistent with some forgetting when training on a narrow set of examples. With all 1,875 synthetic clips, WER on these passages was close to stock and recurring-term recall remained above 90\%. The 875-clip pool already came close to the full pool on overall WER (Table~\ref{tab:scaling}).
+
+We propose two onboarding configurations, both trained with a mix of real and synthetic speech. When per-user storage is limited, use encoder-attention LoRA with SFT. When a larger adapter is acceptable, use SFT with LoRA on all attention and MLP layers to prioritize overall WER and recurring-term recall.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+A modest amount of human speech and local synthesis was enough to improve Whisper Small for one speaker's scripted dictation. SFT delivered the best overall accuracy in this comparison, and encoder-attention SFT kept most of the improvement in a compact adapter. The software produces a merged checkpoint that can use the stock inference path, a useful property for a product that personalizes during onboarding.
+
+A deployed system could continue training on corrected dictation gathered as the user goes about their work. A future study could compare periodic updates with retraining on all accumulated recordings. For synthetic data, it would be useful to hold real-example exposure fixed while varying the amount and vocabulary of the synthetic material. That would test whether a broader synthetic set can preserve general accuracy while giving the model enough repetitions of the user's actual pronunciations. Spontaneous recordings and additional speakers would test how well the recipe transfers beyond the scripted, single-speaker study and is left for future exploration.
+
+\paragraph{Reproduction.}
+The \href{https://github.com/Vineet-Vinod/MyWispr}{\textcolor{blue}{MyWispr GitHub repository [https://github.com/Vineet-Vinod/MyWispr]}} contains the prompts, stock predictions, evaluation JSON, and training summaries. The commands in the README reproduce the procedure with a locally recorded speaker. Audio and voice encodings are not shared to protect privacy, and merged weights are not stored since they are too large for GitHub.
+
+\clearpage
+\bibliographystyle{plainnat}
+\begingroup
+\small
+\raggedright
+\bibliography{references}
+\endgroup
+
+\clearpage
+\input{disclosures}
+
+\includepdf[pages=-,noautoscale]{pre-analysis-plan.pdf}
+\end{document}

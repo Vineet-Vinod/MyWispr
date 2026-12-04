@@ -1,0 +1,30 @@
+\newcommand{\GridRows}{%
+Encoder attention & \textbf{4.73} & 2.57 & \textbf{1.21} & 82.3 & 83 & \textbf{49} & 2.95 & 1.33 & 78.0 & 69 & 49 \\
+Decoder attention & \textbf{4.73} & 2.89 & 1.43 & 88.7 & 85 & 64 & 3.92 & 3.59 & 78.0 & 57 & 88 \\
+Cross-attention & \textbf{4.73} & 2.74 & 1.33 & 90.1 & 87 & 58 & 4.10 & 2.30 & 75.9 & 62 & 115 \\
+All attention & 14.19 & 2.61 & 1.37 & 90.8 & \textbf{99} & 70 & 4.00 & 2.62 & 70.9 & 54 & 93 \\
+All attention + MLP & 25.99 & \textbf{2.55} & 1.29 & \textbf{93.6} & 98 & 63 & \textbf{2.80} & \textbf{1.26} & \textbf{78.7} & \textbf{71} & \textbf{45} \\
+}
+
+\newcommand{\ScalingRows}{%
+Stock Whisper & -- & -- & 3.18 & 1.47 & 74.5 & -- & -- & \textbf{2.21} \\
+All-attention SFT & 0 & 2,000 & 3.21 & 1.52 & \textbf{96.5} & 96 & 97 & 3.42 \\
+All-attention SFT & 75 & 125 & 4.09 & 1.85 & 86.5 & 77 & 115 & 3.89 \\
+All-attention SFT & 875 & 125 & 2.65 & \textbf{1.31} & 91.5 & 95 & \textbf{57} & 2.68 \\
+All-attention SFT & 1,375 & 125 & 2.78 & 1.40 & 92.9 & 97 & 73 & 2.72 \\
+All-attention SFT & 1,875 & 125 & \textbf{2.61} & 1.37 & 90.8 & \textbf{99} & 70 & 2.25 \\
+}
+
+\newcommand{\ResourceRows}{%
+Stock Whisper & -- & -- & -- & 3.09 & 28.0 & \textbf{1.03} \\
+SFT, Encoder attention & 7.1 & \textbf{0.129} & \textbf{0.057} & \textbf{3.02} & \textbf{27.3} & \textbf{1.03} \\
+SFT, Decoder attention & \textbf{3.5} & 0.061 & 0.010 & 3.10 & 28.0 & \textbf{1.03} \\
+SFT, Cross-attention & 3.6 & 0.093 & 0.030 & 3.16 & 28.0 & \textbf{1.03} \\
+SFT, All attention & 9.1 & 0.040 & 0.007 & 3.06 & 28.2 & \textbf{1.03} \\
+SFT, All attention + MLP & 10.0 & 0.024 & 0.007 & 3.09 & 28.0 & \textbf{1.03} \\
+GRPO, Encoder attention & 59.4 & 0.048 & 0.031 & 3.05 & 27.6 & \textbf{1.03} \\
+GRPO, Decoder attention & 68.3 & -0.158 & -0.447 & 3.10 & 30.6 & \textbf{1.03} \\
+GRPO, Cross-attention & 74.9 & -0.196 & -0.175 & 3.09 & 27.8 & \textbf{1.03} \\
+GRPO, All attention & 95.1 & -0.058 & -0.081 & 3.06 & 30.1 & \textbf{1.03} \\
+GRPO, All attention + MLP & 97.8 & 0.015 & 0.008 & 3.11 & 27.9 & \textbf{1.03} \\
+}

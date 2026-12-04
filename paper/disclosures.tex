@@ -1,0 +1,16 @@
+\section*{Project disclosures}
+
+\paragraph{Integrity statement.}
+I use Whisper locally for dictation and keep having to correct names and programming terms. That gave me the idea for this project. I used OpenAI Codex to find related papers and skimmed them to see where their approaches overlapped with mine. The gap I saw was a comparison of adapter placement, training objectives, and the amount of synthetic speech for personal dictation. I separated the ideas I drew from earlier work from the comparisons I designed, and cited the papers that informed my use of LoRA and synthetic speech.
+
+I used my own recordings so I could focus on the training methods and synthetic data design. Recruiting other speakers and managing their recordings would have added unnecessary work. My own voice and vocabulary shaped the data, so I kept the conclusions tied to one speaker and the settings I tested. I used the saved evaluations to report regressions alongside improvements and tried to state what the results supported clearly, including when different metrics favored different models.
+
+\paragraph{Reflection on AI use.}
+I used Codex to write code, draft the recording prompts, monitor experiments, and check that the pipeline was reproducible. I also used it to find papers, draft parts of the manuscript, and critique the writing and methodology. It was most useful for work I would otherwise have done by hand. It can implement a change, write a quick check, and test the code with different inputs faster than I can. It also helped catch problems during training runs and recover from failures while I worked on other things.
+
+Getting the pipeline and a baseline running early gave me time to try several experiments before settling on the comparisons in the paper. Codex tended to add more options and abstractions than this project needed, so I spent time simplifying the implementation. I would use it again for planning and preparation so I can spend more time deciding what to test and running those experiments.
+
+\paragraph{Impact statement.}
+This study suggests that a dictation model can be personalized with modest compute, but the method requires samples of the user's voice. If a company collects and retains those recordings centrally, a breach could expose them. The same kind of voice cloning I used to generate training audio could let someone use a leaked recording to impersonate its speaker.
+
+I used my own voice, kept the recordings and voice encoding on my devices, and trained locally. That made data handling straightforward for this study. Testing the approach with more speakers from different linguistic backgrounds and with different speech patterns would establish how well the findings generalize. But it also requires data collection and storage considerations and safe data handling.
