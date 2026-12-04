@@ -1,3 +1,5 @@
+"""Run the LoRA placement grid and synthetic training data ablations."""
+
 from itertools import cycle, islice
 from pathlib import Path
 from random import Random

@@ -1,3 +1,5 @@
+"""Train LoRA adapters to predict reference transcript tokens from audio."""
+
 import mlx.core as mx
 
 from ..dataset import Clip

@@ -1,3 +1,5 @@
+"""Record numbered WAV clips by prompting the speaker with each transcript line."""
+
 import sys
 from collections.abc import Buffer
 from contextlib import closing

@@ -1,3 +1,5 @@
+"""Score adapted checkpoints against stock Whisper on the real test recordings."""
+
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory

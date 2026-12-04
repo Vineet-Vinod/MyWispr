@@ -1,3 +1,5 @@
+"""Record and encode a reference clip with Pocket TTS for voice cloning."""
+
 from pathlib import Path
 
 import numpy as np

@@ -1,3 +1,5 @@
+"""Generate synthetic training clips with Pocket TTS and the saved voice encoding."""
+
 import os
 import re
 from hashlib import sha256

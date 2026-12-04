@@ -1,3 +1,5 @@
+"""Implement Whisper Small and its LoRA placements in MLX."""
+
 from pathlib import Path
 
 import mlx.core as mx

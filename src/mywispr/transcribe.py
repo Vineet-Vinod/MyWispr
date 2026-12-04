@@ -1,3 +1,5 @@
+"""Transcribe each dataset split with stock Whisper and save baseline scores."""
+
 from pathlib import Path
 
 from .dataset import BATCHES, SPLITS, read_split, write_json, write_text_atomically

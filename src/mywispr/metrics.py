@@ -1,3 +1,5 @@
+"""Measure transcript edits, recurring-term recall, and changes from stock Whisper."""
+
 import re
 import unicodedata
 from collections import Counter

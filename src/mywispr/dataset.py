@@ -1,3 +1,5 @@
+"""Define dataset splits and manage their transcripts, audio, and metadata files."""
+
 import json
 import wave
 from pathlib import Path

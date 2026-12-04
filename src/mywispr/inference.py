@@ -1,3 +1,5 @@
+"""Compile models for Redwood and run batched Whisper transcription on the CPU."""
+
 import hashlib
 import os
 import resource

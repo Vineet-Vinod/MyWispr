@@ -1,3 +1,5 @@
+"""Sample transcripts and update LoRA adapters using character-edit rewards."""
+
 from statistics import fmean, pstdev
 from typing import cast
 
